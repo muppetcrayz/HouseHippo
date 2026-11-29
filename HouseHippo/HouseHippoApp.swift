@@ -1348,7 +1348,9 @@ struct TaskList: View {
             }
             .sheet(isPresented: $importing) { ReminderImportSheet().frame(minWidth: 340, minHeight: 350) }
             .sheet(item: $editing) { ReminderEditor(reminder: $0).frame(minWidth: 340, minHeight: 500) }
-            .sheet(item: $randomPick) { RandomPickSheet(task: $0) }
+            .sheet(item: $randomPick) { task in
+                RandomPickSheet(task: task, candidates: { filtered.filter { $0.isAvailableFlexible(at: Date()) } })
+            }
             .confirmationDialog("Create new copies in Apple Reminders?", isPresented: $confirmExport, titleVisibility: .visible) {
                 Button("Export tasks") { Task { await store.exportReminders() } }
             } message: { Text("Each export creates new lists and copies. Flexible and custom schedules are saved in notes and need to be configured in Reminders.") }

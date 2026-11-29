@@ -9,6 +9,7 @@ struct HomeDashboard: View {
     @State private var search = ""
     @State private var editing: Reminder?
     @State private var randomPick: Reminder?
+    @State private var randomToday = false
     @State private var connections = false
     var navigate: (Int) -> Void
     var showCompletedTasks: () -> Void
@@ -58,7 +59,11 @@ struct HomeDashboard: View {
             .navigationTitle("Dashboard")
             .searchable(text: $search, prompt: "Find a task")
             .sheet(item: $editing) { ReminderEditor(reminder: $0).frame(minWidth: 340, minHeight: 500) }
-            .sheet(item: $randomPick) { RandomPickSheet(task: $0) }
+            .sheet(item: $randomPick) { task in
+                RandomPickSheet(task: task, candidates: {
+                    randomToday ? today.filter { $0.isEligibleForTodayRandom(at: Date()) } : flexible.filter { $0.isAvailableFlexible(at: Date()) }
+                })
+            }
             .sheet(isPresented: $connections) {
                 NavigationStack {
                     ScrollView { CloudStatusView().padding(24) }
@@ -139,6 +144,7 @@ struct HomeDashboard: View {
     }
     private func randomButton(_ tasks: [Reminder], title: String, todayRandom: Bool) -> some View {
         Button("Random pick", systemImage: "dice") {
+            randomToday = todayRandom
             randomPick = tasks.filter { !todayRandom || $0.isEligibleForTodayRandom(at: now) }.randomElement()
         }
             .buttonStyle(.bordered)
@@ -161,13 +167,21 @@ struct HomeDashboard: View {
 struct RandomPickSheet: View {
     @EnvironmentObject private var store: ReminderStore
     @Environment(\.dismiss) private var dismiss
-    let task: Reminder
+    let candidates: () -> [Reminder]
+    @State private var task: Reminder
     @State private var completing = false
+
+    init(task: Reminder, candidates: @escaping () -> [Reminder]) {
+        _task = State(initialValue: task)
+        self.candidates = candidates
+    }
+
     var body: some View {
         VStack(spacing: 20) {
             Label("Random pick", systemImage: "dice").font(.headline).foregroundStyle(.teal)
             Text(task.title).font(.system(.title, design: .rounded).bold()).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("random-task-selection")
             Button {
                 completing = true
                 Task {
@@ -180,6 +194,11 @@ struct RandomPickSheet: View {
             }
             .buttonStyle(.borderedProminent).controlSize(.large).tint(.teal)
             .disabled(completing)
+            Button("Pick again", systemImage: "dice") {
+                if let next = candidates().filter({ $0.id != task.id }).randomElement() { task = next }
+            }
+            .buttonStyle(.bordered).controlSize(.large)
+            .disabled(completing || !candidates().contains { $0.id != task.id })
             Button("Not now") { dismiss() }.buttonStyle(.borderless).keyboardShortcut(.cancelAction)
         }
         .padding(28)

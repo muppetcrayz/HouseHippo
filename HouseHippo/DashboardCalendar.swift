@@ -132,6 +132,12 @@ extension CloudStore: DashboardCalendarSettingsStorage {}
         refresh()
     }
     func isUnresolved(_ person: Person) -> Bool { unresolved.contains(person) }
+    func canLink(_ person: Person) -> Bool { sharedLabels[person.rawValue] != nil }
+    func reload(at now: Date = Date(), calendar: Calendar = .current) {
+        guard !HouseHippoRuntime.isUITesting, reader.authorizationStatus == .fullAccess else { refresh(at: now, calendar: calendar); return }
+        reader.reset()
+        refresh(at: now, calendar: calendar)
+    }
     func shareExistingSelections() {
         for person in [Person.sage, .dan] {
             do {
@@ -225,6 +231,7 @@ struct DashboardCalendar: View {
             HStack {
                 Label("Today's calendar", systemImage: "calendar").font(.title3.bold())
                 Spacer()
+                Button("Refresh", systemImage: "arrow.clockwise") { calendar.reload() }.buttonStyle(.borderless)
                 Button("Calendars", systemImage: "gearshape") { configuring = true }.buttonStyle(.borderless)
             }
             if let error = calendar.settingsError { Text(error).font(.callout).foregroundStyle(.red) }
@@ -257,9 +264,11 @@ struct DashboardCalendar: View {
                         Section("Household calendars") {
                             calendarPicker("Sage", person: .sage, selection: $calendar.sageID)
                             calendarPicker("Dan", person: .dan, selection: $calendar.danID)
+                            Text("Link on this device changes only this device's calendar mapping. Use it if events appear in Apple Calendar but are missing here.").font(.caption).foregroundStyle(.secondary)
+                            Button("Refresh calendars", systemImage: "arrow.clockwise") { calendar.reload() }
                             Button("Share existing selections") { calendar.shareExistingSelections() }
                             ForEach([DashboardCalendarStore.Person.sage, .dan], id: \.rawValue) { person in
-                                if calendar.isUnresolved(person) {
+                                if calendar.canLink(person) {
                                     Menu("Link \(person == .sage ? "Sage" : "Dan") on this device") {
                                         ForEach(calendar.choices) { choice in
                                             Button(choice.label) { calendar.link(person, to: choice.id) }
@@ -300,6 +309,9 @@ struct DashboardCalendar: View {
         let items = calendar.items.filter { $0.calendarID == id }
         return VStack(alignment: .leading, spacing: 10) {
             Text(name).font(.headline).foregroundStyle(accent)
+            if let choice = calendar.choices.first(where: { $0.id == id }) {
+                Text(choice.label).font(.caption).foregroundStyle(.secondary)
+            }
             if calendar.isUnresolved(person) {
                 Text("\(calendar.sharedLabels[person.rawValue] ?? "Household calendar") is unavailable or ambiguous on this device. Add it to Apple Calendar or link it in Calendars.").font(.callout).foregroundStyle(.secondary)
             } else if id.isEmpty {

@@ -422,6 +422,32 @@ final class RecurrenceTests: XCTestCase {
         XCTAssertEqual(first.danID, "")
         XCTAssertEqual(first.sageID, "google")
     }
+    func testResolvedCalendarCanBeRelinkedLocallyWithoutChangingPhoneSelection() {
+        let household = FakeDashboardCalendarSettings()
+        let mac = DashboardCalendarStore(defaults: defaults, reader: reader, household: household)
+        mac.sageID = "apple"
+        XCTAssertFalse(mac.isUnresolved(.sage))
+        XCTAssertTrue(mac.canLink(.sage))
+        let shared = household.values
+        reader.events = [item("meeting", "2026-11-27T15:00:00Z", "2026-11-27T16:00:00Z", calendarID: "google")]
+        mac.refresh(at: date("2026-11-27T17:00:00Z"), calendar: calendar)
+        XCTAssertTrue(mac.items.isEmpty)
+        mac.link(.sage, to: "google")
+        mac.reload(at: date("2026-11-27T17:00:00Z"), calendar: calendar)
+        XCTAssertEqual(mac.sageID, "google")
+        XCTAssertEqual(mac.items.map(\.id), ["meeting"])
+        XCTAssertEqual(reader.resets, 1)
+        XCTAssertEqual(household.values, shared)
+        let reopened = DashboardCalendarStore(defaults: defaults, reader: reader, household: household)
+        reopened.refresh()
+        XCTAssertEqual(reopened.sageID, "google")
+    }
+    func testReloadWithoutCalendarPermissionDoesNotTouchEventStore() {
+        reader.authorizationStatus = .denied
+        store.reload()
+        XCTAssertEqual(reader.resets, 0)
+        XCTAssertTrue(reader.queries.isEmpty)
+    }
     func testAmbiguousOrMissingCalendarRequiresLocalLinkWithoutChangingHousehold() {
         let household = FakeDashboardCalendarSettings()
         let first = DashboardCalendarStore(defaults: defaults, reader: reader, household: household)

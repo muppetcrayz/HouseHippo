@@ -31,9 +31,8 @@ struct HomeDashboard: View {
     var body: some View {
         // Sort the combined pool so overdue tasks follow the same dashboard ordering.
         let tasks = visible
-        let overdue = tasks.filter { $0.isOverdue(at: now) }
-        let today = (overdue + tasks.filter { $0.isDueToday(at: now) && !$0.isOverdue(at: now) }).sorted(by: Reminder.dashboardOrderedBefore)
-        let flexible = tasks.filter { $0.isAvailableFlexible(at: now) && !$0.isOverdue(at: now) }.sorted(by: Reminder.flexibleOrderedBefore)
+        let today = tasks.filter { $0.isOnTodayDashboard(at: now) }.sorted(by: Reminder.dashboardOrderedBefore)
+        let flexible = tasks.filter { $0.isAvailableFlexible(at: now) }.sorted(by: Reminder.flexibleOrderedBefore)
         return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {

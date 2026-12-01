@@ -231,8 +231,12 @@ for months in [1, 3, 6] {
     precondition(!repeatTask.isAvailableFlexible(at: due.addingTimeInterval(-1)))
     let late = calendar.date(byAdding: .month, value: 1, to: due)!
     precondition(repeatTask.isAvailableFlexible(at: late))
+    precondition(repeatTask.isOverdue(at: late))
+    precondition(!repeatTask.isOnTodayDashboard(at: late))
+    precondition(!repeatTask.isEligibleForTodayRandom(at: late))
     repeatTask.markCompleted(at: late)
     precondition(repeatTask.dueMonth == calendar.date(byAdding: .month, value: months, to: late)!)
+    precondition(!repeatTask.isAvailableFlexible(at: late) && !repeatTask.isOverdue(at: late))
 }
 var onceFlexible = Reminder(title: "One-off", message: "", date: .distantPast, frequency: .anytime)
 precondition(onceFlexible.isAvailableFlexible(at: jan))

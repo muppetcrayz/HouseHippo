@@ -80,7 +80,11 @@ extension Reminder {
 
     mutating func markCompleted(at now: Date = Date(), calendar: Calendar = .current) {
         guard !completed else { return }
-        if frequency == .flexible, let lastCompleted, calendar.isDate(lastCompleted, equalTo: now, toGranularity: .month) { return }
+        if frequency == .flexible, let lastCompleted {
+            if interval <= 1 {
+                guard now >= calendar.date(byAdding: .day, value: 28, to: lastCompleted)! else { return }
+            } else if calendar.isDate(lastCompleted, equalTo: now, toGranularity: .month) { return }
+        }
         dateBeforeCompletion = date
         deferredBeforeCompletion = deferredUntil
         let nextDue = deferredUntil ?? date
@@ -256,7 +260,7 @@ extension Reminder {
     }
     var summary: String {
         if let recurrenceReviewReason { return "Repeat needs review: " + recurrenceReviewReason }
-        let base = (deferredUntil.map { "Next due " + $0.formatted(date: .abbreviated, time: isAllDay || isFlexibleTask ? .omitted : .shortened) + " · " } ?? "") + scheduleSummary
+        let base = scheduleSummary
         return recurrenceUntil.map { base + " · until " + $0.formatted(date: .abbreviated, time: .omitted) } ?? base
     }
 }

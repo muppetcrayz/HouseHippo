@@ -225,8 +225,8 @@ for months in [1, 3, 6] {
     let firstHistory = repeatTask.history
     repeatTask.markCompleted(at: calendar.date(byAdding: .day, value: 1, to: jan)!)
     precondition(repeatTask.history == firstHistory) // Once per calendar month, even if tapped twice.
-    let due = calendar.date(byAdding: .month, value: months, to: calendar.dateInterval(of: .month, for: jan)!.start)!
-    precondition(repeatTask.dueMonth == due)
+    let due = months == 1 ? calendar.date(byAdding: .day, value: 28, to: jan)! : calendar.date(byAdding: .month, value: months, to: calendar.dateInterval(of: .month, for: jan)!.start)!
+    precondition(repeatTask.flexibleAvailableDate == due)
     precondition(repeatTask.isAvailableFlexible(at: due))
     precondition(!repeatTask.isAvailableFlexible(at: due.addingTimeInterval(-1)))
     let late = calendar.date(byAdding: .month, value: 1, to: due)!
@@ -235,9 +235,23 @@ for months in [1, 3, 6] {
     precondition(!repeatTask.isOnTodayDashboard(at: late))
     precondition(!repeatTask.isEligibleForTodayRandom(at: late))
     repeatTask.markCompleted(at: late)
-    precondition(repeatTask.dueMonth == calendar.date(byAdding: .month, value: months, to: late)!)
+    let nextAvailable = months == 1 ? calendar.date(byAdding: .day, value: 28, to: late)! : calendar.date(byAdding: .month, value: months, to: calendar.dateInterval(of: .month, for: late)!.start)!
+    precondition(repeatTask.flexibleAvailableDate == nextAvailable)
     precondition(!repeatTask.isAvailableFlexible(at: late) && !repeatTask.isOverdue(at: late))
 }
+// A monthly completion late in January must stay hidden across the month boundary.
+var monthlyRest = Reminder(title: "Monthly rest", message: "", date: jan, frequency: .flexible)
+let jan31 = calendar.date(from: DateComponents(year: 2030, month: 1, day: 31, hour: 15))!
+monthlyRest.markCompleted(at: jan31)
+let ready = calendar.date(byAdding: .day, value: 28, to: jan31)!
+precondition(!monthlyRest.isAvailableFlexible(at: ready.addingTimeInterval(-1)))
+precondition(!monthlyRest.isOnTodayDashboard(at: ready.addingTimeInterval(-1)))
+precondition(monthlyRest.isAvailableFlexible(at: ready))
+monthlyRest.markCompleted(at: ready)
+precondition(monthlyRest.history == [jan31, ready])
+let savedMonthly = try JSONEncoder().encode(monthlyRest)
+let restoredMonthly = try JSONDecoder().decode(Reminder.self, from: savedMonthly)
+precondition(restoredMonthly.flexibleAvailableDate == monthlyRest.flexibleAvailableDate)
 var onceFlexible = Reminder(title: "One-off", message: "", date: .distantPast, frequency: .anytime)
 precondition(onceFlexible.isAvailableFlexible(at: jan))
 onceFlexible.markCompleted(at: jan)

@@ -139,7 +139,7 @@ struct Reminder: Identifiable, Codable, Equatable {
     func isAvailableFlexible(at now: Date = Date()) -> Bool {
         guard isFlexibleTask, deferredUntil == nil, !completed, deletedAt == nil else { return false }
         if frequency == .flexible {
-            return dueMonth <= Calendar.current.dateInterval(of: .month, for: now)!.start
+            return flexibleAvailableDate <= now
         }
         return true
     }
@@ -191,7 +191,13 @@ struct Reminder: Identifiable, Codable, Equatable {
         let month = calendar.dateInterval(of: .month, for: anchor)!.start
         return lastCompleted == nil ? month : calendar.date(byAdding: .month, value: max(1, interval), to: month)!
     }
-    var effectiveDate: Date { deferredUntil ?? (frequency == .flexible ? dueMonth : date) }
+    var flexibleAvailableDate: Date {
+        if interval <= 1, let lastCompleted {
+            return Calendar.current.date(byAdding: .day, value: 28, to: lastCompleted)!
+        }
+        return dueMonth
+    }
+    var effectiveDate: Date { deferredUntil ?? (frequency == .flexible ? flexibleAvailableDate : date) }
     static func flexibleOrderedBefore(_ lhs: Reminder, _ rhs: Reminder) -> Bool {
         // Keep each person's tasks together, before shared household tasks.
         func ownerOrder(_ owner: Owner) -> Int {
@@ -235,7 +241,9 @@ struct Reminder: Identifiable, Codable, Equatable {
             return isAllDay || isFlexibleTask ? deferredUntil < Calendar.current.startOfDay(for: now) : deferredUntil < now
         }
         guard !isUnscheduled, hasDueDate != false else { return false }
-        if frequency == .flexible { return Calendar.current.dateInterval(of: .month, for: dueMonth)!.end <= now }
+        if frequency == .flexible {
+            return flexibleAvailableDate <= now && Calendar.current.dateInterval(of: .month, for: dueMonth)!.end <= now
+        }
         if [.daily, .weekly, .monthly, .custom].contains(frequency) && isDueToday(at: now) {
             if isAllDay { return false }
             let time = Calendar.current.dateComponents([.hour, .minute], from: date)
@@ -269,7 +277,9 @@ struct Reminder: Identifiable, Codable, Equatable {
         let timeSuffix = isAllDay ? "" : " at " + date.formatted(date: .omitted, time: .shortened)
         switch frequency {
         case .anytime: return "Flexible · no due date"
-        case .flexible: return "Due sometime in \(dueMonth.formatted(.dateTime.month(.wide).year())) · every \(interval) month(s)"
+        case .flexible:
+            if interval <= 1 { return "Available \(flexibleAvailableDate.formatted(date: .abbreviated, time: .omitted)) · every 28 days" }
+            return "Due sometime in \(dueMonth.formatted(.dateTime.month(.wide).year())) · every \(interval) month(s)"
         case .once: return hasDueDate == false ? "No due date" : date.formatted(date: .abbreviated, time: isAllDay ? .omitted : .shortened)
         case .daily: return "Every day\(timeSuffix)"
         case .weekly:
@@ -1087,7 +1097,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Ob
                     let dates: [Date]
                     if reminder.frequency == .flexible {
                         // A due-month nudge at 9am; overdue tasks remain visible until completed.
-                        let start = max(Calendar.current.startOfDay(for: Date()), reminder.dueMonth)
+                        let start = max(Calendar.current.startOfDay(for: Date()), reminder.flexibleAvailableDate)
                         let next = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: start)!
                         dates = [next > Date() ? next : Calendar.current.date(byAdding: .day, value: 1, to: next)!]
                     } else { dates = upcoming(reminder, count: allocation) }
@@ -1984,8 +1994,10 @@ struct FlexibleRepeatPicker: View {
             if reminder.lastCompleted == nil {
                 DatePicker("First due month (day ignored)", selection: $reminder.date, displayedComponents: .date)
             }
-            Text("Next due: \(reminder.dueMonth.formatted(.dateTime.month(.wide).year()))").font(.callout)
-            Text("Do it once during the due month. After completion, the next due month is calculated from the month you actually did it. It stays out of Flexible Tasks until then.").font(.caption).foregroundStyle(.secondary)
+            Text("Next available: \(reminder.flexibleAvailableDate.formatted(date: .abbreviated, time: .omitted))").font(.callout)
+            Text(reminder.interval == 1
+                 ? "After completion, it rests for 28 days before returning to Flexible Tasks."
+                 : "After completion, it returns on the first of the due month, calculated from the month you actually did it.").font(.caption).foregroundStyle(.secondary)
         } else {
             Text("Do it whenever you can. Completing it finishes the task; it won't repeat.").font(.caption).foregroundStyle(.secondary)
         }

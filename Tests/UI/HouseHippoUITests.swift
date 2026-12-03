@@ -64,7 +64,7 @@ final class HouseHippoUITests: XCTestCase {
     }
 
     func testMainSectionsOpenWithoutErrors() {
-        for title in ["Tasks", "Waiting For", "Borrowing & Lending", "Last Time", "Inventory", "Things To Pay", "Notes", "Meals", "Dashboard"] {
+        for title in ["Tasks", "Waiting For", "Borrowing & Lending", "Last Time", "Inventory", "Finances", "Notes", "Meals", "Dashboard"] {
             navigate(title)
             XCTAssertFalse(app.alerts.firstMatch.exists, title)
         }
@@ -195,7 +195,7 @@ final class HouseHippoUITests: XCTestCase {
     }
 
     func testPaymentRequiresAnAmountAndPersists() {
-        navigate("Things To Pay")
+        navigate("Finances")
         app.buttons["Add payment"].click()
         fill("Payment", with: "UI test lesson")
         XCTAssertFalse(app.buttons["Save"].firstMatch.isEnabled)
@@ -204,7 +204,7 @@ final class HouseHippoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Mark UI test lesson paid"].waitForExistence(timeout: 5))
         XCTAssertTrue(recordButton("UI test lesson").label.contains("$12.34"))
         app.terminate(); app.launch()
-        navigate("Things To Pay")
+        navigate("Finances")
         XCTAssertTrue(app.buttons["Mark UI test lesson paid"].waitForExistence(timeout: 5))
     }
 }

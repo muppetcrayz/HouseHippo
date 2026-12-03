@@ -22,6 +22,26 @@ import CoreData
         try body(store, directory, defaults)
     }
 
+    func testDebtHistoryPersistsAndRejectsStaleBalance() throws {
+        try withStore { cloud, _, _ in
+            var debt = Debt(title: "Loan")
+            debt.updateBalance(10000, note: "Opening")
+            try cloud.saveDebt(debt)
+            var stale = debt
+            debt.updateBalance(8000, note: "Payment")
+            try cloud.saveDebt(debt)
+            stale.updateBalance(9000, note: "Stale payment")
+            XCTAssertThrowsError(try cloud.saveDebt(stale))
+            XCTAssertEqual(try cloud.debts(), [debt])
+            debt.updateBalance(0, note: "Final payment", paidOff: true)
+            try cloud.saveDebt(debt)
+            let loaded = try XCTUnwrap(cloud.debts().first)
+            XCTAssertTrue(loaded.isPaidOff)
+            XCTAssertEqual(loaded.balance, 0)
+            XCTAssertEqual(loaded.history.map(\.cents), [10000, 8000, 0])
+        }
+    }
+
     func testDashboardCalendarSelectionsUseHouseholdEntriesWithDeviceLocalMappings() throws {
         try withStore { cloud, _, defaults in
             let firstReader = FakeDashboardCalendarReader()

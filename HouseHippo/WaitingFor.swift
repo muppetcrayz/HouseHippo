@@ -10,6 +10,7 @@ struct WaitingForView: View {
     @ObservedObject private var cloud = CloudStore.shared
     @AppStorage("househippo.waiting.sort") private var sort = "Recent"
     @State private var records: [WaitingRecord] = []
+    @State private var showResolved = false
     @State private var updates: [UUID: [WaitingUpdate]] = [:]
     @State private var selection: UUID?
     @State private var search = ""
@@ -30,6 +31,7 @@ struct WaitingForView: View {
         .hippoCanvasPage("Waiting For")
         .searchable(text: $search, prompt: "Search records")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Add record", systemImage: "plus") { adding = true } } }
+        .onChange(of: showResolved) { _, _ in reload() }
         .task { reload() }
         .onChange(of: cloud.revision) { _, _ in reload() }
         .sheet(isPresented: $adding) { WaitingRecordCreator().frame(minWidth: 340, minHeight: 240) }
@@ -39,13 +41,15 @@ struct WaitingForView: View {
     }
     private var header: some View {
         HippoPageHeader(title: "Waiting For", summary: summary) {
+            Toggle("Show resolved", isOn: $showResolved)
             Picker("Sort", selection: $sort) { Text("Recently updated").tag("Recent"); Text("Quiet longest").tag("Quiet") }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
         }
     }
     private var summary: Text {
-        guard let quietest = records.map(latest).min() else { return Text("Nothing open") }
-        return Text("\(records.count) open · oldest update \(quietest.formatted(.relative(presentation: .named)))")
+        let open = records.filter { $0.resolvedAt == nil }
+        guard let quietest = open.map(latest).min() else { return Text("Nothing open") }
+        return Text("\(open.count) open · oldest update \(quietest.formatted(.relative(presentation: .named)))")
     }
     /// Wide windows: records on the left, the selected record's history on the right.
     private var split: some View {
@@ -92,7 +96,7 @@ struct WaitingForView: View {
     private func recordCard(_ record: WaitingRecord, selected: Bool) -> some View {
         let history = updates[record.id] ?? []
         return VStack(alignment: .leading, spacing: 4) {
-            Text(record.title).font(.headline).foregroundStyle(.primary).multilineTextAlignment(.leading)
+            Text(record.title + (record.resolvedAt == nil ? "" : " · Resolved")).font(.headline).foregroundStyle(.primary).multilineTextAlignment(.leading)
             Text(history.first?.text ?? "No updates yet").font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Text(latest(record).formatted(.relative(presentation: .named)) + " · " + (history.count == 1 ? "1 update" : "\(history.count) updates"))
                 .font(.caption).foregroundStyle(.secondary).padding(.top, 2)
@@ -103,7 +107,7 @@ struct WaitingForView: View {
     }
     private func reload() {
         do {
-            records = try cloud.waitingRecords()
+            records = try cloud.waitingRecords(includeResolved: showResolved)
             var loaded: [UUID: [WaitingUpdate]] = [:]
             for record in records { loaded[record.id] = try cloud.waitingUpdates(for: record.id) }
             updates = loaded
@@ -230,6 +234,15 @@ private struct WaitingRecordView: View {
     }
     private var optionsMenu: some View {
         Menu {
+            Button(record.resolvedAt == nil ? "Mark resolved" : "Reopen", systemImage: record.resolvedAt == nil ? "checkmark.circle" : "arrow.uturn.backward") {
+                var changed = record
+                changed.resolvedAt = record.resolvedAt == nil ? Date() : nil
+                do {
+                    try cloud.saveWaitingRecord(changed)
+                    record = changed
+                    if !embedded && changed.resolvedAt != nil { dismiss() }
+                } catch { issue = error.localizedDescription }
+            }
             Button("Edit title") { title = record.title; editingTitle = true }
             Button("Delete record", role: .destructive) { confirmingDelete = true }
         } label: { Label("Record options", systemImage: "ellipsis.circle").labelStyle(.iconOnly).font(.title3) }
@@ -245,7 +258,7 @@ private struct WaitingRecordView: View {
     }
     private func reload() {
         do {
-            guard let current = try cloud.waitingRecords().first(where: { $0.id == record.id }) else { if !embedded { dismiss() }; return }
+            guard let current = try cloud.waitingRecords(includeResolved: true).first(where: { $0.id == record.id }) else { if !embedded { dismiss() }; return }
             record = current
             updates = try cloud.waitingUpdates(for: record.id)
         } catch { issue = error.localizedDescription }
@@ -340,7 +353,6 @@ struct BorrowingLendingView: View {
                 Picker("Show", selection: $showReturned) { Text("Out now").tag(false); Text("Include returned").tag(true) }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            MoneyLedgerSection()
             if items.isEmpty {
                 HippoEmptyState(title: "Keep track of who has what", icon: "arrow.left.arrow.right", message: "Add an item and a person. Check it off when it’s returned.")
                     .padding(.horizontal, 16).hippoCard()
@@ -689,10 +701,10 @@ struct LifeHubView: View {
                         tile("Borrowing & Lending", value: out.count, icon: "arrow.left.arrow.right", color: .orange,
                              caption: out.isEmpty ? "Nothing out" : "With \(Set(out.map(\.person)).count) " + (Set(out.map(\.person)).count == 1 ? "person" : "people"))
                     }
-                    NavigationLink { ThingsToPayView() } label: {
+                    NavigationLink { FinancesView() } label: {
                         let unpaid = payments.filter { $0.paidAt == nil }
-                        tile("Things To Pay", value: unpaid.count, icon: "creditcard", color: .purple,
-                             caption: unpaid.isEmpty ? "Nothing to pay" : MoneyEntry.money(unpaid.reduce(0) { $0 + $1.cents }) + " outstanding")
+                        tile("Finances", value: unpaid.count, icon: "creditcard", color: .purple,
+                             caption: unpaid.isEmpty ? "Money, debts & bills" : MoneyEntry.money(unpaid.reduce(0) { $0 + $1.cents }) + " in unpaid bills")
                     }
                     NavigationLink { LastTimeView() } label: {
                         let oldest = markers.min { $0.date() < $1.date() }
@@ -783,7 +795,7 @@ private struct MoneyLedgerSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Money").font(.title2.bold())
+                Text("Owed").font(.title2.bold())
                 Spacer()
                 Button("Import list", systemImage: "doc.on.clipboard") { importing = true }
                 Button("Add money", systemImage: "plus") {
@@ -853,7 +865,7 @@ private struct MoneyLedgerSection: View {
                 .frame(minWidth: 320, minHeight: 400)
         }
         .sheet(isPresented: $importing) { MoneyListImporter(people: people).frame(minWidth: 340, minHeight: 480) }
-        .alert("Money", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+        .alert("Owed", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
             Button("OK") { issue = nil }
         } message: { Text(issue ?? "") }
     }
@@ -1023,7 +1035,7 @@ private struct MoneyListImporter: View {
     }
 }
 
-struct ThingsToPayView: View {
+struct FinancesView: View {
     @ObservedObject private var cloud = CloudStore.shared
     @State private var payments: [PaymentDue] = []
     @State private var editing: PaymentDue?
@@ -1034,13 +1046,11 @@ struct ThingsToPayView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             HippoCanvas {
-                HippoPageHeader(title: "Things To Pay", summary: Text("\(unpaid.count) unpaid · \(MoneyEntry.money(unpaid.reduce(0) { $0 + $1.cents })) outstanding")) {
+                HippoPageHeader(title: "Finances", summary: Text("\(unpaid.count) unpaid bills · \(MoneyEntry.money(unpaid.reduce(0) { $0 + $1.cents })) outstanding")) {
                     Toggle("Show paid", isOn: $showPaid)
                 }
-                NavigationLink { RecurringBillsView() } label: {
-                    Label("Recurring bills & pay periods", systemImage: "repeat")
-                        .font(.headline).padding().frame(maxWidth: .infinity, alignment: .leading).hippoCard()
-                }
+                MoneyLedgerSection()
+                DebtSection()
                 Text("One-off bills").font(.title2.bold())
                 if payments.isEmpty {
                     HippoEmptyState(title: "Keep track of one-off payments", icon: "creditcard", message: "Add tuition, HOA fees, or lessons with their own amounts and due dates.")
@@ -1050,7 +1060,7 @@ struct ThingsToPayView: View {
                     Text("Due through the next 7 days: \(MoneyEntry.money(dueSoon.reduce(0) { $0 + $1.cents }))")
                         .font(.headline)
                     if unpaid.isEmpty && !showPaid {
-                        HippoNotice(text: "Everything is paid. Turn on Show paid to see the history.", icon: "checkmark.circle")
+                        HippoNotice(text: "All one-off bills are paid. Turn on Show paid to see their history.", icon: "checkmark.circle")
                     }
                     ForEach(PaymentDue.DueGroup.allCases, id: \.self) { group in
                         let rows = payments.filter { $0.group(today: context.date) == group && (showPaid || $0.paidAt == nil) }
@@ -1068,7 +1078,7 @@ struct ThingsToPayView: View {
                 }
             }
         }
-        .hippoCanvasPage("Things To Pay")
+        .hippoCanvasPage("Finances")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Add payment", systemImage: "plus") {
@@ -1084,7 +1094,7 @@ struct ThingsToPayView: View {
                 Button("Mark \(MoneyEntry.money(payment.cents)) paid") { setPaid(payment, paid: true); markingPaid = nil }
             }
         }
-        .alert("Things To Pay", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+        .alert("Finances", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
             Button("OK") { issue = nil }
         } message: { Text(issue ?? "") }
     }
@@ -1194,7 +1204,7 @@ struct RecurringBillsView: View {
     private var billTotal: Int { occurrences.reduce(0) { $0 + $1.bill.cents } + periodOneOff.reduce(0) { $0 + $1.cents } }
     var body: some View {
         HippoCanvas {
-            HippoPageHeader(title: "Recurring bills", summary: Text("Assumed paid · no checkoffs")) { EmptyView() }
+            HippoPageHeader(title: "Budget", summary: Text("Recurring bills & pay periods · recurring bills assumed paid")) { EmptyView() }
             VStack(alignment: .leading, spacing: 12) {
                 DatePicker("An every-other-Friday payday", selection: Binding(get: { anchor }, set: { value in
                     guard calendar.component(.weekday, from: value) == 6 else { issue = "Choose a Friday payday."; return }
@@ -1230,7 +1240,7 @@ struct RecurringBillsView: View {
                 }.buttonStyle(.plain)
             }
         }
-        .hippoCanvasPage("Recurring bills")
+        .hippoCanvasPage("Budget")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button("Import calendar", systemImage: "square.and.arrow.down") { importing = true }
@@ -1542,5 +1552,112 @@ private struct BudgetPaycheckFields: View {
             HippoField("Take-home (% of gross)", text: $paycheck.takeHomePercent, prompt: "e.g. 82.402603")
             if let amount = paycheck.netAmount { Text("Estimated take-home: \(MoneyEntry.money(BudgetPaycheck.roundedCents(amount)))").font(.headline) }
         }
+    }
+}
+
+private struct DebtSection: View {
+    @ObservedObject private var cloud = CloudStore.shared
+    @State private var debts: [Debt] = []
+    @State private var editing: Debt?
+    @State private var showPaidOff = false
+    @State private var issue: String?
+    private var active: [Debt] { debts.filter { !$0.isPaidOff } }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Debts").font(.title2.bold())
+                Spacer()
+                Button("Add debt", systemImage: "plus") { editing = Debt(title: "") }
+            }
+            Text("\(MoneyEntry.money(active.reduce(0) { $0 + $1.balance })) outstanding across \(active.count) debts")
+                .foregroundStyle(.secondary)
+            Toggle("Show paid-off debts", isOn: $showPaidOff)
+            if debts.isEmpty { Text("Add a debt to track its balance and history.").foregroundStyle(.secondary) }
+            ForEach(debts.filter { showPaidOff || !$0.isPaidOff }) { debt in
+                Button { editing = debt } label: {
+                    HStack {
+                        Image(systemName: debt.isPaidOff ? "checkmark.circle.fill" : "creditcard")
+                        VStack(alignment: .leading) {
+                            Text(debt.title).font(.headline)
+                            Text(debt.isPaidOff ? "Paid off" : "Balance & history").font(.caption)
+                        }
+                        Spacer()
+                        Text(MoneyEntry.money(debt.balance)).monospacedDigit()
+                    }.padding(14).hippoCard().contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+        }
+        .task { reload() }
+        .onChange(of: cloud.revision) { _, _ in reload() }
+        .sheet(item: $editing) { DebtEditor(debt: $0).hippoFinanceSheet(width: 580, height: 650) }
+        .alert("Debts", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+            Button("OK") { issue = nil }
+        } message: { Text(issue ?? "") }
+    }
+    private func reload() {
+        do { debts = try cloud.debts() } catch { issue = error.localizedDescription }
+    }
+}
+
+private struct DebtEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var debt: Debt
+    @State private var amount = ""
+    @State private var note = ""
+    @State private var issue: String?
+    @State private var confirmingPayoff = false
+    private var valid: Bool {
+        !debt.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && MoneyEntry.amount(amount).map { $0 >= 0 } == true
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(debt.isPaidOff ? "Paid off" : "Current balance") {
+                    HippoField("Debt", text: $debt.title, prompt: "e.g. Car loan")
+                    HippoField("Balance ($)", text: $amount, prompt: "e.g. 2500.00")
+                    HippoField("Update note", text: $note, prompt: "e.g. Monthly payment or interest")
+                    Text("Save a new balance to keep a dated record. A positive balance reopens a paid-off debt.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !debt.history.isEmpty && !debt.isPaidOff {
+                        Button("Mark paid off", systemImage: "checkmark.circle") { confirmingPayoff = true }
+                    }
+                }
+                Section("Balance history") {
+                    ForEach(Array(debt.history.reversed())) { update in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(MoneyEntry.money(update.cents)).bold()
+                                if update.paidOff { Text("Paid off").foregroundStyle(.teal) }
+                                Spacer()
+                                Text(update.date.formatted(date: .abbreviated, time: .shortened)).font(.caption)
+                            }
+                            if !update.note.isEmpty { Text(update.note).font(.callout).foregroundStyle(.secondary) }
+                        }
+                    }
+                }
+            }.hippoForm()
+            .navigationTitle(debt.history.isEmpty ? "Add debt" : "Debt balance & history")
+            .onAppear { amount = debt.history.isEmpty ? "" : String(format: "%.2f", Double(debt.balance) / 100) }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: { save(paidOff: false) }).disabled(!valid) }
+            }
+            .confirmationDialog("Mark this debt as paid off? Its balance will be recorded as $0.00.", isPresented: $confirmingPayoff, titleVisibility: .visible) {
+                Button("Mark paid off") { save(paidOff: true) }
+            }
+            .alert("Could not save debt", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+                Button("OK") { issue = nil }
+            } message: { Text(issue ?? "") }
+        }
+    }
+    private func save(paidOff: Bool) {
+        guard !debt.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let cents = paidOff ? 0 : MoneyEntry.amount(amount), cents >= 0 else { return }
+        var changed = debt
+        changed.title = changed.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if changed.history.isEmpty || cents != changed.balance || paidOff != changed.isPaidOff || !note.isEmpty {
+            changed.updateBalance(cents, note: note, paidOff: paidOff || (changed.isPaidOff && cents == 0))
+        }
+        do { try CloudStore.shared.saveDebt(changed); dismiss() } catch { issue = error.localizedDescription }
     }
 }

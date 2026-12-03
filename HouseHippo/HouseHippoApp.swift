@@ -278,7 +278,7 @@ struct Reminder: Identifiable, Codable, Equatable {
         switch frequency {
         case .anytime: return "Flexible · no due date"
         case .flexible:
-            if interval <= 1 { return "Available \(flexibleAvailableDate.formatted(date: .abbreviated, time: .omitted)) · every 28 days" }
+            if interval <= 1 { return "Available \(flexibleAvailableDate.formatted(date: .abbreviated, time: .omitted)) · every 1 month" }
             return "Due sometime in \(dueMonth.formatted(.dateTime.month(.wide).year())) · every \(interval) month(s)"
         case .once: return hasDueDate == false ? "No due date" : date.formatted(date: .abbreviated, time: isAllDay ? .omitted : .shortened)
         case .daily: return "Every day\(timeSuffix)"
@@ -374,6 +374,7 @@ struct WaitingRecord: Identifiable, Codable, Equatable {
     var id = UUID()
     var title: String
     var createdAt = Date()
+    var resolvedAt: Date?
     var deletedAt: Date?
 }
 
@@ -477,6 +478,25 @@ struct MoneyEntry: Identifiable, Codable, Equatable {
         }
         guard !entries.isEmpty else { throw ImportError.line(1) }
         return entries
+    }
+}
+
+struct Debt: Identifiable, Codable, Equatable {
+    struct BalanceUpdate: Identifiable, Codable, Equatable {
+        var id = UUID()
+        var cents: Int
+        var date = Date()
+        var note: String
+        var paidOff: Bool
+    }
+    var id = UUID()
+    var title: String
+    var history: [BalanceUpdate] = []
+    var balance: Int { history.last?.cents ?? 0 }
+    var isPaidOff: Bool { history.last?.paidOff ?? false }
+    mutating func updateBalance(_ cents: Int, note: String, paidOff: Bool = false, date: Date = Date()) {
+        precondition(cents >= 0 && (!paidOff || cents == 0))
+        history.append(BalanceUpdate(cents: cents, date: date, note: note, paidOff: paidOff))
     }
 }
 
@@ -1230,7 +1250,8 @@ struct HouseHippoHome: View {
                             Label("Borrowing & Lending", systemImage: "arrow.left.arrow.right").tag(7)
                             Label("Last Time", systemImage: "calendar.badge.clock").tag(8)
                             Label("Inventory", systemImage: "archivebox").tag(9)
-                            Label("Things To Pay", systemImage: "creditcard").tag(10)
+                            Label("Finances", systemImage: "creditcard").tag(10)
+                            Label("Budget", systemImage: "chart.pie").tag(12)
                         }
                         Label("Notes", systemImage: "note.text").tag(11)
                         Label("Meals", systemImage: "fork.knife").tag(5)
@@ -1243,7 +1264,8 @@ struct HouseHippoHome: View {
                 case 7: NavigationStack { BorrowingLendingView() }
                 case 8: NavigationStack { LastTimeView() }
                 case 9: InventoryView()
-                case 10: NavigationStack { ThingsToPayView() }
+                case 10: NavigationStack { FinancesView() }
+                case 12: NavigationStack { RecurringBillsView() }
                 case 11: NavigationStack { NotesHome() }
                 case 2: HomeDashboard(navigate: { selectedTab = $0 }, showCompletedTasks: showCompletedTasks)
                 default: MealsView()
@@ -1254,6 +1276,7 @@ struct HouseHippoHome: View {
             TaskList(scope: .constant("Active"), mode: .notifications).tabItem { Label("Notifications", systemImage: "bell") }.tag(0)
             TaskList(scope: $taskScope, completedTasksRequest: completedTasksRequest, mode: .tasks).tabItem { Label("Tasks", systemImage: "checklist") }.tag(1)
             HomeDashboard(navigate: { selectedTab = $0 }, showCompletedTasks: showCompletedTasks).tabItem { Label("Dashboard", systemImage: "house") }.tag(2)
+            NavigationStack { RecurringBillsView() }.tabItem { Label("Budget", systemImage: "chart.pie") }.tag(12)
             LifeHubView().tabItem { Label("Life", systemImage: "square.grid.2x2") }.tag(6)
             MealsView().tabItem { Label("Meals", systemImage: "fork.knife") }.tag(5)
         }

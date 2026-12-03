@@ -169,6 +169,24 @@ checks = r'''
         precondition(savedWaiting == [waiting])
         let savedUpdates = try waitingReload.waitingUpdates(for: waiting.id)
         precondition(savedUpdates == [firstUpdate, secondUpdate])
+        // Legacy records decode as open; resolution survives reopen without losing history.
+        let legacyWaiting = Data("{\"title\":\"Legacy\",\"id\":\"\(UUID().uuidString)\",\"createdAt\":0}".utf8)
+        let legacyResolvedAt = try JSONDecoder().decode(WaitingRecord.self, from: legacyWaiting).resolvedAt
+        precondition(legacyResolvedAt == nil)
+        var resolvedWaiting = waiting
+        resolvedWaiting.resolvedAt = Date()
+        try waitingReload.saveWaitingRecord(resolvedWaiting)
+        let resolvedReload = CloudStore(directory: base, cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
+        let resolvedIsEmpty = try resolvedReload.waitingRecords().isEmpty
+        precondition(resolvedIsEmpty)
+        let allResolvedRecords = try resolvedReload.waitingRecords(includeResolved: true)
+        precondition(allResolvedRecords == [resolvedWaiting])
+        let resolvedHistory = try resolvedReload.waitingUpdates(for: waiting.id)
+        precondition(resolvedHistory == savedUpdates)
+        resolvedWaiting.resolvedAt = nil
+        try resolvedReload.saveWaitingRecord(resolvedWaiting)
+        let reopenedRecords = try resolvedReload.waitingRecords()
+        precondition(reopenedRecords == [waiting])
         var deletedUpdate = firstUpdate; deletedUpdate.deletedAt = Date()
         try waitingReload.saveWaitingUpdate(deletedUpdate)
         do { try waitingReload.saveWaitingUpdate(firstUpdate); preconditionFailure("Resurrected update") } catch {}

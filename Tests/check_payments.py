@@ -9,6 +9,17 @@ model = 'import Foundation\n' + app[app.index('struct MoneyEntry:'):app.index('s
 checks = r'''
 @main struct PaymentChecks {
     static func main() throws {
+        var debt = Debt(title: "Car loan")
+        debt.updateBalance(250000, note: "Opening balance")
+        debt.updateBalance(225000, note: "Payment")
+        precondition(debt.balance == 225000 && debt.history.count == 2)
+        debt.updateBalance(230000, note: "Interest adjustment")
+        debt.updateBalance(0, note: "Final payment", paidOff: true)
+        precondition(debt.isPaidOff && debt.balance == 0 && debt.history.count == 4)
+        let restored = try JSONDecoder().decode(Debt.self, from: JSONEncoder().encode(debt))
+        precondition(restored == debt && restored.history.first?.cents == 250000)
+        debt.updateBalance(1000, note: "Reopened")
+        precondition(!debt.isPaidOff && debt.balance == 1000 && debt.history.count == 5)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone.current
         let today = calendar.date(from: DateComponents(year: 2026, month: 11, day: 18, hour: 23))!

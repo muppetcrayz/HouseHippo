@@ -388,8 +388,8 @@ import CryptoKit
             return try JSONDecoder().decode(type, from: data)
         }
     }
-    func waitingRecords() throws -> [WaitingRecord] {
-        try waitingValues(WaitingRecord.self, prefix: "waiting.record.").filter { $0.deletedAt == nil }.sorted {
+    func waitingRecords(includeResolved: Bool = false) throws -> [WaitingRecord] {
+        try waitingValues(WaitingRecord.self, prefix: "waiting.record.").filter { $0.deletedAt == nil && (includeResolved || $0.resolvedAt == nil) }.sorted {
             let order = $0.title.localizedStandardCompare($1.title)
             return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
         }
@@ -478,6 +478,22 @@ import CryptoKit
         }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         try put(encoder.encode(entry), key: key)
+    }
+
+    func debts() throws -> [Debt] {
+        try waitingValues(Debt.self, prefix: "payment.debt.").sorted {
+            $0.title.localizedStandardCompare($1.title) == .orderedAscending
+        }
+    }
+    func saveDebt(_ debt: Debt) throws {
+        let key = "payment.debt." + debt.id.uuidString
+        if let data = try read(key) {
+            let current = try JSONDecoder().decode(Debt.self, from: data)
+            guard debt.history.starts(with: current.history) else {
+                throw NSError(domain: "HouseHippo", code: 10, userInfo: [NSLocalizedDescriptionKey: "This debt has a newer balance update. Close and reopen it before saving."])
+            }
+        }
+        try put(JSONEncoder().encode(debt), key: key)
     }
 
     func paymentsDue() throws -> [PaymentDue] {

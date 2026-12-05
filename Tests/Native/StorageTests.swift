@@ -42,29 +42,38 @@ import CoreData
         }
     }
 
-    func testDashboardCalendarSelectionsUseHouseholdEntriesWithDeviceLocalMappings() throws {
+    func testCalendarChoicesIgnoreLegacySharedEntriesAndStayOutOfHouseholdStorage() throws {
         try withStore { cloud, _, defaults in
-            let firstReader = FakeDashboardCalendarReader()
-            let first = DashboardCalendarStore(defaults: defaults, reader: firstReader, household: cloud)
-            first.sageID = "apple"; first.danID = "google"
-            let data = try XCTUnwrap(cloud.read("dashboard.calendar.sage"))
-            let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-            XCTAssertEqual(payload["label"] as? String, "Personal · iCloud")
-            XCTAssertNil(payload["calendarID"], "Local calendar identifiers must not be synced")
-            let secondSuite = "HouseHippo.CalendarStorageTests." + UUID().uuidString
-            let secondDefaults = UserDefaults(suiteName: secondSuite)!
-            defer { secondDefaults.removePersistentDomain(forName: secondSuite) }
-            let secondReader = FakeDashboardCalendarReader()
-            secondReader.available = [.init(id: "iphone", label: "Personal · iCloud")]
-            let second = DashboardCalendarStore(defaults: secondDefaults, reader: secondReader, household: cloud)
-            second.refresh()
-            XCTAssertEqual(second.sageID, "iphone")
-            XCTAssertTrue(second.isUnresolved(.dan))
-            XCTAssertEqual(first.sageID, "apple")
-            second.sageID = ""
-            first.refresh()
-            XCTAssertEqual(first.sageID, "")
-            XCTAssertEqual(first.danID, "google")
+            let legacy = Data(#"{"label":"Other account calendar"}"#.utf8)
+            try cloud.put(legacy, key: "dashboard.calendar.sage")
+            let calendar = DashboardCalendarStore(defaults: defaults, reader: FakeDashboardCalendarReader())
+            calendar.refresh()
+            XCTAssertEqual(calendar.sageID, "")
+            calendar.sageID = "apple"; calendar.danID = "google"
+            XCTAssertEqual(try cloud.read("dashboard.calendar.sage"), legacy)
+            XCTAssertNil(try cloud.read("dashboard.calendar.dan"))
+            let reopened = DashboardCalendarStore(defaults: defaults, reader: FakeDashboardCalendarReader())
+            XCTAssertEqual(reopened.sageID, "apple"); XCTAssertEqual(reopened.danID, "google")
+        }
+    }
+
+    func testHouseholdContentDoesNotChangeWithSelectedPerson() throws {
+        try withStore { cloud, _, defaults in
+            let note = HouseNote(title: "Household note", body: "Shared text")
+            let item = BorrowedItem(person: "Neighbor", item: "Ladder", direction: .lending)
+            let bill = PaymentDue(title: "Utilities", cents: 12000, day: "2030-01-01")
+            let debt = Debt(title: "Household loan")
+            try cloud.saveNote(note)
+            try cloud.saveBorrowedItem(item)
+            try cloud.savePaymentDue(bill)
+            try cloud.saveDebt(debt)
+            for person in [Reminder.Owner.me, .husband, .shared] {
+                defaults.set(person.rawValue, forKey: "househippo.person")
+                XCTAssertEqual(try cloud.notes(), [note])
+                XCTAssertEqual(try cloud.borrowedItems(), [item])
+                XCTAssertEqual(try cloud.paymentsDue(), [bill])
+                XCTAssertEqual(try cloud.debts(), [debt])
+            }
         }
     }
 

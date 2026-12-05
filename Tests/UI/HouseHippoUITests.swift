@@ -54,13 +54,23 @@ final class HouseHippoUITests: XCTestCase {
     func testDashboardCalendarSetupIsViewOnlyAndCloses() {
         navigate("Dashboard")
         XCTAssertTrue(app.staticTexts["Today's Calendars"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Calendars"].exists)
+        XCTAssertFalse(app.buttons["Refresh"].exists)
+        app.buttons["dashboard-connections"].click()
         app.buttons["Calendars"].click()
         XCTAssertTrue(app.buttons["Connect Apple Calendar"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value == %@", "Choose one calendar for each person. Both appear on the Dashboard, regardless of the selected task profile. Events are view-only.")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value == %@", "Calendar choices stay on this device and do not sync through iCloud. Choose the calendars by their names in Apple Calendar on this device.")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["Share existing selections"].exists)
         XCTAssertFalse(app.buttons["Add event"].exists)
         XCTAssertFalse(app.buttons["Delete event"].exists)
-        app.buttons["Done"].firstMatch.click()
+        app.buttons["calendar-settings-done"].click()
         XCTAssertTrue(app.buttons["Calendars"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Refresh calendars"].exists)
+        app.buttons["connections-done"].click()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.buttons["Calendars"])
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
+        XCTAssertTrue(app.staticTexts["Today's Calendars"].exists)
     }
 
     func testMainSectionsOpenWithoutErrors() {

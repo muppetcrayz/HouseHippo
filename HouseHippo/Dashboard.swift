@@ -5,6 +5,7 @@ struct HomeDashboard: View {
     @EnvironmentObject private var store: ReminderStore
     @ObservedObject private var cloud = CloudStore.shared
     @AppStorage("househippo.person") private var person = Reminder.Owner.me.rawValue
+    @StateObject private var calendar = DashboardCalendarStore()
     @State private var now = Date()
     @State private var search = ""
     @State private var editing: Reminder?
@@ -41,7 +42,7 @@ struct HomeDashboard: View {
                             ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
                             : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                         overviewLayout {
-                            DashboardCalendar(now: now)
+                            DashboardCalendar(calendar: calendar, now: now)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             dinnerCard
                                 .frame(width: wide ? 260 : nil)
@@ -62,9 +63,9 @@ struct HomeDashboard: View {
             }
             .sheet(isPresented: $connections) {
                 NavigationStack {
-                    ScrollView { CloudStatusView().padding(24) }
+                    ScrollView { CloudStatusView(calendar: calendar).padding(24) }
                         .navigationTitle("Connections")
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { connections = false } } }
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { connections = false }.accessibilityIdentifier("connections-done") } }
                 }.frame(minWidth: 340, minHeight: 360)
             }
             .task { do { try cloud.migrateMealDates() } catch { cloud.report(error) } }
@@ -82,6 +83,7 @@ struct HomeDashboard: View {
                 Button { connections = true } label: {
                     Label(cloud.status, systemImage: "icloud").font(.caption).lineLimit(1)
                 }.buttonStyle(.borderless).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("dashboard-connections")
                 Spacer(minLength: 8)
                 Button("Add task", systemImage: "plus") {
                     var task = Reminder(title: "", message: "", date: Date().addingTimeInterval(3600), frequency: .once)

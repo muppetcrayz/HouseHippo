@@ -58,6 +58,8 @@ struct HouseholdShareSheet: UIViewControllerRepresentable {
 #endif
 
 struct CloudStatusView: View {
+    @ObservedObject var calendar: DashboardCalendarStore
+    @State private var configuringCalendar = false
     @ObservedObject private var cloud = CloudStore.shared
     @State private var importingBackup = false
     @State private var exportingBackup = false
@@ -103,8 +105,16 @@ struct CloudStatusView: View {
                 .font(.caption).foregroundStyle(.secondary)
             if let transferMessage { Text(transferMessage).font(.caption).textSelection(.enabled) }
             AppleSyncControls()
+            Divider()
+            Label("Dashboard Calendars", systemImage: "calendar").font(.headline)
+            HStack {
+                Button("Refresh calendars", systemImage: "arrow.clockwise") { calendar.reload() }
+                Button("Calendars", systemImage: "gearshape") { configuringCalendar = true }
+            }
+
             Text("Invite only your spouse. Your household includes both people's tasks, notes, meals and groceries; dashboard filters do not make personal tasks private.").font(.caption).foregroundStyle(.secondary)
         }
+        .sheet(isPresented: $configuringCalendar) { DashboardCalendarSettings(calendar: calendar) }
         .alert("Could not prepare invitation", isPresented: Binding(get: { invitationError != nil }, set: { if !$0 { invitationError = nil } })) {
             Button("OK") { invitationError = nil }
         } message: { Text(invitationError ?? "") }

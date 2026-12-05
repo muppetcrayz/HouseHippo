@@ -106,7 +106,7 @@ struct GroceryEditor: View {
                     ForEach(GroceryCategory.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
                 }
                 Toggle("Checked off", isOn: $item.checked)
-            }.hippoForm().navigationTitle("Grocery item")
+            }.hippoForm().navigationTitle("Grocery Item")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

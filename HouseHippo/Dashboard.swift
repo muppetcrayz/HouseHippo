@@ -12,7 +12,6 @@ struct HomeDashboard: View {
     @State private var randomToday = false
     @State private var connections = false
     var navigate: (Int) -> Void
-    var showCompletedTasks: () -> Void
     private var owner: Reminder.Owner { Reminder.Owner(rawValue: person) ?? .me }
     private var personalTasks: [Reminder] {
         store.reminders.filter { !$0.isNotification && ($0.owner == .shared || $0.owner == owner) }
@@ -20,7 +19,6 @@ struct HomeDashboard: View {
     private var visible: [Reminder] {
         personalTasks.filter { search.isEmpty || ($0.title + " " + $0.list).localizedCaseInsensitiveContains(search) }
     }
-    private var done: Int { personalTasks.filter { $0.lastCompleted.map { Calendar.current.isDate($0, inSameDayAs: now) } ?? false }.count }
     private var dinner: String {
         (try? cloud.read(MealWeek.storageKey(for: now))).flatMap { String(data: $0, encoding: .utf8) } ?? ""
     }
@@ -34,25 +32,24 @@ struct HomeDashboard: View {
         let today = tasks.filter { $0.isOnTodayDashboard(at: now) }.sorted(by: Reminder.dashboardOrderedBefore)
         let flexible = tasks.filter { $0.isAvailableFlexible(at: now) }.sorted(by: Reminder.flexibleOrderedBefore)
         return NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    header
-                    HStack(spacing: 10) {
-                        metric("Today", value: today.count, icon: "sun.max", color: .teal)
-                        metric("Flexible", value: flexible.count, icon: "leaf", color: .orange)
-                        Button(action: showCompletedTasks) {
-                            metric("Done today", value: done, icon: "checkmark.circle", color: .green)
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        header
+                        let wide = geometry.size.width >= 880
+                        let overviewLayout = wide
+                            ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                            : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                        overviewLayout {
+                            DashboardCalendar(now: now)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            dinnerCard
+                                .frame(width: wide ? 260 : nil)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Opens completed tasks in Tasks")
-                    }
-                    DashboardCalendar(now: now)
-                    taskBoard("Today's Tasks", icon: "sun.max", tasks: today, accent: .teal, todayRandom: true)
-                    taskBoard("Flexible Tasks", icon: "leaf", tasks: flexible, accent: .orange)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], alignment: .leading, spacing: 12) {
-                        dinnerCard
-                    }
-                }.padding(20)
+                        taskBoard("Today's Tasks", icon: "sun.max", tasks: today, accent: .teal, todayRandom: true)
+                        taskBoard("Flexible Tasks", icon: "leaf", tasks: flexible, accent: .orange)
+                    }.padding(20)
+                }
             }
             .background(Color.primary.opacity(0.025))
             .navigationTitle("Dashboard")
@@ -107,14 +104,6 @@ struct HomeDashboard: View {
             Text("Dan").tag(Reminder.Owner.husband.rawValue)
         }.pickerStyle(.segmented).frame(width: 170)
     }
-    private func metric(_ title: String, value: Int, icon: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon).foregroundStyle(color)
-            Text(value, format: .number).font(.system(.title, design: .rounded).bold()).monospacedDigit()
-            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
-            .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-    }
     private func taskBoard(_ title: String, icon: String, tasks: [Reminder], accent: Color, todayRandom: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ViewThatFits(in: .horizontal) {
@@ -152,7 +141,7 @@ struct HomeDashboard: View {
     }
     private var dinnerCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Tonight's dinner", systemImage: "fork.knife").font(.headline)
+            Label("Tonight's Dinner", systemImage: "fork.knife").font(.headline)
             Text(dinner.isEmpty ? "What sounds good tonight?" : dinner).font(.callout).foregroundStyle(dinner.isEmpty ? .secondary : .primary).lineLimit(3)
             Button("Plan meals", systemImage: "arrow.right") { navigate(5) }.buttonStyle(.borderless)
             Spacer(minLength: 0)
@@ -177,7 +166,7 @@ struct RandomPickSheet: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Label("Random pick", systemImage: "dice").font(.headline).foregroundStyle(.teal)
+            Label("Random Pick", systemImage: "dice").font(.headline).foregroundStyle(.teal)
             Text(task.title).font(.system(.title, design: .rounded).bold()).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("random-task-selection")

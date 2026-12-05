@@ -124,7 +124,7 @@ private struct WaitingRecordCreator: View {
             Form {
                 HippoField("Waiting for", text: $title, prompt: "e.g. A call back from Doug", autofocus: true)
             }.hippoForm()
-            .navigationTitle("Add Waiting For record")
+            .navigationTitle("Add Waiting For Record")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -281,7 +281,7 @@ private struct WaitingUpdateEditor: View {
                     Button("Delete update", role: .destructive) { confirmingDelete = true }
                 }
             }.hippoForm()
-            .navigationTitle("Waiting For update")
+            .navigationTitle("Waiting For Update")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -309,7 +309,7 @@ private struct WaitingFlexibleTaskEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Flexible task") {
+                Section("Flexible Task") {
                     HippoField("Task title", text: $task.title, prompt: "What needs doing?")
                     Picker("For", selection: $task.owner) {
                         ForEach(Reminder.Owner.allCases, id: \.self) { Text($0.displayName).tag($0) }
@@ -318,7 +318,7 @@ private struct WaitingFlexibleTaskEditor: View {
                 }
                 TaskNoteSection(reminder: $task)
             }.hippoForm()
-            .navigationTitle("Create flexible task")
+            .navigationTitle("Create Flexible Task")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -357,10 +357,6 @@ struct BorrowingLendingView: View {
                 HippoEmptyState(title: "Keep track of who has what", icon: "arrow.left.arrow.right", message: "Add an item and a person. Check it off when it’s returned.")
                     .padding(.horizontal, 16).hippoCard()
             } else {
-                HStack(spacing: 10) {
-                    HippoMetric(title: BorrowedItem.Direction.borrowing.label, value: out.filter { $0.direction == .borrowing }.count, icon: "arrow.down.left", color: .orange)
-                    HippoMetric(title: BorrowedItem.Direction.lending.label, value: out.filter { $0.direction == .lending }.count, icon: "arrow.up.right", color: .teal)
-                }
                 if !showReturned && out.isEmpty {
                     HippoNotice(text: "Everything has been returned. Choose Include returned to see the history.")
                 }
@@ -460,7 +456,7 @@ private struct BorrowedItemEditor: View {
                 }
                 Section { Button("Delete item", role: .destructive) { confirmingDelete = true } }
             }.hippoForm()
-            .navigationTitle("Borrowing or lending")
+            .navigationTitle("Borrowing or Lending")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(!valid) }
@@ -563,9 +559,9 @@ struct LastTimeView: View {
         let calendar = Calendar(identifier: .gregorian)
         func months(_ entry: LastTimeEntry) -> Int { calendar.dateComponents([.month], from: entry.date(), to: calendar.startOfDay(for: now)).month ?? 0 }
         return [
-            ("Over 3 months", visibleEntries.filter { months($0) >= 3 }),
-            ("1 to 3 months", visibleEntries.filter { (1..<3).contains(months($0)) }),
-            ("This month", visibleEntries.filter { months($0) < 1 })
+            ("Over 3 Months", visibleEntries.filter { months($0) >= 3 }),
+            ("1 to 3 Months", visibleEntries.filter { (1..<3).contains(months($0)) }),
+            ("This Month", visibleEntries.filter { months($0) < 1 })
         ].filter { !$0.1.isEmpty }
     }
     /// Splits the elapsed time into a large number and a unit, e.g. "7" and "months ago".
@@ -648,7 +644,7 @@ private struct LastTimeEditor: View {
                     Section { Button("Delete marker", role: .destructive) { confirmingDelete = true } }
                 }
             }.hippoForm()
-            .navigationTitle(isNew ? "Add Last Time marker" : "Edit Last Time marker")
+            .navigationTitle(isNew ? "Add Last Time Marker" : "Edit Last Time Marker")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -721,7 +717,7 @@ struct LifeHubView: View {
                 }.buttonStyle(.plain)
                 if !recent.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        HippoSectionHeader("Recently updated", icon: "clock")
+                        HippoSectionHeader("Recently Updated", icon: "clock")
                         ForEach(recent.prefix(3)) { record in
                             NavigationLink { WaitingRecordView(record: record) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -938,7 +934,7 @@ private struct MoneyEntryEditor: View {
                     Section { Button("Delete entry", role: .destructive) { confirmingDelete = true } }
                 }
             }.hippoForm()
-            .navigationTitle(paymentBalance != nil ? "Record payment" : entry.cents == 0 ? "Add money entry" : "Edit money entry")
+            .navigationTitle(paymentBalance != nil ? "Record Payment" : entry.cents == 0 ? "Add Money Entry" : "Edit Money Entry")
             .onAppear {
                 let cents = paymentBalance.map { abs($0) } ?? entry.cents
                 amount = cents == 0 ? "" : String(format: "%.2f", Double(cents) / 100)
@@ -992,7 +988,7 @@ private struct MoneyListImporter: View {
                     Text("One entry per line: 5/9 - Farmer’s Market - +24.30. Negative amounts subtract from what they owe you. Blank lines and standalone totals are ignored; the balance is recalculated.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Section("Review before importing") {
+                    Section("Review Before Importing") {
                         Text("\(preview.count) entries for \(person)")
                         Text("Net total: \(MoneyEntry.money(MoneyEntry.balance(preview), signed: true))").bold()
                         if saved > 0 { Text("\(saved) entries already saved. Retry to save the remaining entries.") }
@@ -1003,7 +999,7 @@ private struct MoneyListImporter: View {
                     }
                 }
             }.hippoForm()
-            .navigationTitle("Import money list")
+            .navigationTitle("Import Money List")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -1051,7 +1047,7 @@ struct FinancesView: View {
                 }
                 MoneyLedgerSection()
                 DebtSection()
-                Text("One-off bills").font(.title2.bold())
+                Text("One-Off Bills").font(.title2.bold())
                 if payments.isEmpty {
                     HippoEmptyState(title: "Keep track of one-off payments", icon: "creditcard", message: "Add tuition, HOA fees, or lessons with their own amounts and due dates.")
                         .padding(.horizontal, 16).hippoCard()
@@ -1159,7 +1155,7 @@ private struct PaymentDueEditor: View {
                     Section { Button("Delete payment", role: .destructive) { confirmingDelete = true } }
                 }
             }.hippoForm()
-            .navigationTitle(payment.cents == 0 ? "Add payment" : "Edit payment")
+            .navigationTitle(payment.cents == 0 ? "Add Payment" : "Edit Payment")
             .onAppear { amount = payment.cents == 0 ? "" : String(format: "%.2f", Double(payment.cents) / 100) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -1231,7 +1227,7 @@ struct RecurringBillsView: View {
                 if occurrences.isEmpty && periodOneOff.isEmpty { Text("No bills in this pay period.").foregroundStyle(.secondary) }
             }.padding().hippoCard()
             budgetSummary
-            Text("Active recurring bills").font(.title2.bold())
+            Text("Active Recurring Bills").font(.title2.bold())
             Text("November 1, 2026 – October 31, 2027. Older series stay active if they still have a bill due in this budget year.").font(.callout).foregroundStyle(.secondary)
             if bills.isEmpty { Text("Add bills or import your Google Calendar .ics export.").foregroundStyle(.secondary) }
             ForEach(bills) { bill in
@@ -1258,7 +1254,7 @@ struct RecurringBillsView: View {
     private var budgetSummary: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Pay-period budget").font(.title2.bold())
+                Text("Pay-Period Budget").font(.title2.bold())
                 Spacer()
                 Button("Edit budget & paychecks") { editingBudget = budget ?? PayPeriodBudget(startDay: MoneyEntry.dayString(start)) }.disabled(budget == nil)
             }
@@ -1332,7 +1328,7 @@ private struct RecurringBillEditor: View {
                 }
                 if bill.cents > 0 { Button("Delete recurring bill", role: .destructive) { deleting = true } }
             }.hippoForm()
-            .navigationTitle("Recurring bill")
+            .navigationTitle("Recurring Bill")
             .onAppear { amount = bill.cents == 0 ? "" : String(format: "%.2f", Double(bill.cents) / 100) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -1367,14 +1363,14 @@ private struct RecurringBillImporter: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Export from Google Calendar on a computer") {
+                Section("Export from Google Calendar on a Computer") {
                     Text("Open Calendar settings → Import & export → Export. Unzip the download and choose the .ics file for your bills calendar.")
                     Text("Only series with a bill due November 1, 2026 through October 31, 2027 are included. Expired series and series starting after this budget year are skipped. Monthly and yearly series are supported. Other patterns and series with changed individual occurrences are listed for manual review. Reimporting skips existing calendar identities, including deleted bills.")
                     Button("Choose .ics file") { choosing = true }.disabled(busy)
                     if busy { ProgressView(saving ? "Saving bills…" : "Reading calendar…").frame(maxWidth: .infinity, alignment: .leading) }
                 }
                 if !bills.isEmpty {
-                    Section("Review bills and confirm every amount") {
+                    Section("Review Bills and Confirm Every Amount") {
                         if bills.count > 50 {
                             HStack {
                                 Button("Previous bills") { page -= 1 }.disabled(page == 0)
@@ -1394,7 +1390,7 @@ private struct RecurringBillImporter: View {
                     }
                 }
                 if !warnings.isEmpty {
-                    Section("Import summary & items to review") {
+                    Section("Import Summary & Items to Review") {
                         ForEach(Array(warnings.enumerated().dropFirst(warningPage * 50).prefix(50)), id: \.offset) { _, text in Text(text) }
                         if warnings.count > 50 {
                             HStack {
@@ -1409,7 +1405,7 @@ private struct RecurringBillImporter: View {
                 }
             }.hippoForm()
             .disabled(saving)
-            .navigationTitle("Import recurring bills")
+            .navigationTitle("Import Recurring Bills")
             .interactiveDismissDisabled(busy)
             .onDisappear { operation?.cancel() }
             .toolbar {
@@ -1486,7 +1482,7 @@ private struct PayPeriodBudgetEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Paychecks and other income · \(budget.startDay)") {
+                Section("Paychecks and Other Income · \(budget.startDay)") {
                     Text("Enter an actual take-home amount, or estimate it from hours × hourly rate × take-home %. Add each paycheck or other income separately.").font(.callout).foregroundStyle(.secondary)
                     ForEach($budget.paychecks) { $paycheck in
                         VStack(alignment: .leading, spacing: 10) {
@@ -1500,7 +1496,7 @@ private struct PayPeriodBudgetEditor: View {
                         Button("Actual paycheck / other income") { budget.paychecks.append(BudgetPaycheck()) }
                     }
                 }
-                Section("Budget allocations ($)") {
+                Section("Budget Allocations ($)") {
                     LabeledContent("Bills (automatic)", value: MoneyEntry.money(billsCents))
                     HippoField("Additional to debt", text: $debt, prompt: "0.00")
                     HippoField("Investments", text: $investments, prompt: "0.00")
@@ -1511,7 +1507,7 @@ private struct PayPeriodBudgetEditor: View {
                     Text("Enter positive amounts to set money aside, or negative amounts to release it. Carryover is subtracted, as in your sheet; the next period can include it in income. Investments starts at $25 per new period, matching the sheet, and can be changed.").font(.callout).foregroundStyle(.secondary)
                     HippoTextArea(label: "Notes", text: $budget.notes)
                 }
-                Section("Budget preview") {
+                Section("Budget Preview") {
                     if let preview {
                         LabeledContent("Income", value: preview.totalIncomeCents(priorCarryoverCents: priorCarryoverCents).map { MoneyEntry.money($0) } ?? "Add income")
                         LabeledContent("Free spending", value: preview.freeSpendingCents(billsCents: billsCents, priorCarryoverCents: priorCarryoverCents).map { MoneyEntry.money($0) } ?? "Add income")
@@ -1519,7 +1515,7 @@ private struct PayPeriodBudgetEditor: View {
                     Text("Estimated income uses your sheet’s take-home percentages, not a payroll tax calculation. Replace estimates with actual amounts when available. Totals sum unrounded estimates before rounding to cents.").font(.callout).foregroundStyle(.secondary)
                 }
             }.hippoForm()
-            .navigationTitle("Pay-period budget")
+            .navigationTitle("Pay-Period Budget")
             .onAppear {
                 debt = dollars(budget.additionalDebtCents); investments = dollars(budget.investmentCents)
                 savings = dollars(budget.savingsCents); carryover = dollars(budget.carryoverCents)
@@ -1622,7 +1618,7 @@ private struct DebtEditor: View {
                         Button("Mark paid off", systemImage: "checkmark.circle") { confirmingPayoff = true }
                     }
                 }
-                Section("Balance history") {
+                Section("Balance History") {
                     ForEach(Array(debt.history.reversed())) { update in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
@@ -1636,7 +1632,7 @@ private struct DebtEditor: View {
                     }
                 }
             }.hippoForm()
-            .navigationTitle(debt.history.isEmpty ? "Add debt" : "Debt balance & history")
+            .navigationTitle(debt.history.isEmpty ? "Add Debt" : "Debt Balance & History")
             .onAppear { amount = debt.history.isEmpty ? "" : String(format: "%.2f", Double(debt.balance) / 100) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

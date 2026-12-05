@@ -95,7 +95,21 @@ extension Reminder {
         else if frequency != .flexible {
             recurrenceAnchor = recurrenceAnchor ?? date
             let reference = isAllDay ? calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: max(now, nextDue)))!.addingTimeInterval(-1) : max(now, nextDue)
-            if let next = nextScheduledOccurrence(after: reference, calendar: calendar) { date = next }
+            let next: Date?
+            if frequency == .custom && !isNotification {
+                let component: Calendar.Component = switch unit {
+                case .hours: .hour
+                case .days: .day
+                case .weeks: .weekOfYear
+                case .months: .month
+                }
+                let completion = isAllDay ? calendar.startOfDay(for: now) : now
+                next = calendar.date(byAdding: component, value: max(1, interval), to: completion)
+                    .flatMap { withinRecurrenceEnd($0) ? $0 : nil }
+            } else {
+                next = nextScheduledOccurrence(after: reference, calendar: calendar)
+            }
+            if let next { date = next }
             else { completed = true }
         }
     }
@@ -232,7 +246,8 @@ extension Reminder {
         return nil
     }
     func nextIntervalOccurrence(after reference: Date, calendar: Calendar = .current) -> Date? {
-        let anchor = recurrenceAnchor ?? date
+        // Completed interval tasks use their new due date as the schedule base.
+        let anchor = frequency == .custom && !isNotification ? date : (recurrenceAnchor ?? date)
         let component: Calendar.Component
         if frequency == .daily { component = .day }
         else { component = switch unit { case .hours: .hour; case .days: .day; case .weeks: .weekOfYear; case .months: .month } }

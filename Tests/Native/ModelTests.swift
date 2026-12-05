@@ -352,6 +352,17 @@ final class RecurrenceTests: XCTestCase {
         XCTAssertEqual(reader.queries.last?.1, Set(["apple"]))
         XCTAssertEqual(store.danID, "google")
     }
+    func testTravelEventsAreHiddenForBothPeopleRegardlessOfCase() {
+        store.sageID = "apple"; store.danID = "google"
+        reader.events = [
+            item("Travel Time to appointment", "2026-11-27T15:00:00Z", "2026-11-27T16:00:00Z"),
+            item("Appointment TRAVEL BACK home", "2026-11-27T15:00:00Z", "2026-11-27T16:00:00Z", calendarID: "google"),
+            item("travel time", "2026-11-27T05:00:00Z", "2026-11-28T05:00:00Z", allDay: true),
+            item("Time travel movie", "2026-11-27T17:00:00Z", "2026-11-27T18:00:00Z"),
+            item("Travel planning", "2026-11-27T18:00:00Z", "2026-11-27T19:00:00Z", calendarID: "google")]
+        store.refresh(at: date("2026-11-27T17:00:00Z"), calendar: calendar)
+        XCTAssertEqual(store.items.map(\.id), ["Time travel movie", "Travel planning"])
+    }
     func testDayBoundariesOvernightAllDayCanceledAndOrdering() {
         store.sageID = "apple"
         reader.events = [

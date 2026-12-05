@@ -18,7 +18,7 @@ struct TaskNoteSection: View {
     }
 
     var body: some View {
-        Section("Task note") {
+        Section("Task Note") {
             if reminder.taskNote == nil && reminder.linkedNoteID != nil {
                 Text("Your task note is downloading. Reopen this task once it arrives.")
                     .foregroundStyle(.secondary)
@@ -240,7 +240,7 @@ private struct RandomNotePickSheet: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Label("Random pick", systemImage: "dice").font(.headline).foregroundStyle(.teal)
+            Label("Random Pick", systemImage: "dice").font(.headline).foregroundStyle(.teal)
             Text(title).font(.subheadline).foregroundStyle(.secondary)
             ScrollView {
                 Text(round.selection ?? "No more options").font(.system(.title, design: .rounded).bold())

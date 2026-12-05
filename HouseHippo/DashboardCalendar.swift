@@ -212,6 +212,8 @@ extension CloudStore: DashboardCalendarSettingsStorage {}
         guard !ids.isEmpty, let day = calendar.dateInterval(of: .day, for: now) else { return }
         items = reader.items(in: day, calendarIDs: ids).filter {
             ids.contains($0.calendarID) && !$0.canceled && $0.start < day.end && $0.end > day.start
+                && $0.title.range(of: "travel time", options: .caseInsensitive) == nil
+                && $0.title.range(of: "travel back", options: .caseInsensitive) == nil
         }.sorted {
             if $0.allDay != $1.allDay { return $0.allDay }
             if $0.start != $1.start { return $0.start < $1.start }
@@ -229,7 +231,7 @@ struct DashboardCalendar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Today's calendar", systemImage: "calendar").font(.title3.bold())
+                Label("Today's Calendars", systemImage: "calendar").font(.title3.bold())
                 Spacer()
                 Button("Refresh", systemImage: "arrow.clockwise") { calendar.reload() }.buttonStyle(.borderless)
                 Button("Calendars", systemImage: "gearshape") { configuring = true }.buttonStyle(.borderless)
@@ -261,7 +263,7 @@ struct DashboardCalendar: View {
                             .foregroundStyle(.secondary)
                     }
                     if calendar.authorized {
-                        Section("Household calendars") {
+                        Section("Household Calendars") {
                             calendarPicker("Sage", person: .sage, selection: $calendar.sageID)
                             calendarPicker("Dan", person: .dan, selection: $calendar.danID)
                             Text("Link on this device changes only this device's calendar mapping. Use it if events appear in Apple Calendar but are missing here.").font(.caption).foregroundStyle(.secondary)
@@ -288,7 +290,7 @@ struct DashboardCalendar: View {
                     }
                 }
                 .formStyle(.grouped)
-                .navigationTitle("Dashboard calendars")
+                .navigationTitle("Dashboard Calendars")
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { configuring = false } } }
             }.frame(minWidth: 340, minHeight: 420)
         }
@@ -309,11 +311,8 @@ struct DashboardCalendar: View {
         let items = calendar.items.filter { $0.calendarID == id }
         return VStack(alignment: .leading, spacing: 10) {
             Text(name).font(.headline).foregroundStyle(accent)
-            if let choice = calendar.choices.first(where: { $0.id == id }) {
-                Text(choice.label).font(.caption).foregroundStyle(.secondary)
-            }
             if calendar.isUnresolved(person) {
-                Text("\(calendar.sharedLabels[person.rawValue] ?? "Household calendar") is unavailable or ambiguous on this device. Add it to Apple Calendar or link it in Calendars.").font(.callout).foregroundStyle(.secondary)
+                Text("\(name)'s calendar is unavailable or ambiguous on this device. Add it to Apple Calendar or link it in Calendars.").font(.callout).foregroundStyle(.secondary)
             } else if id.isEmpty {
                 Text("Choose a calendar for \(name). Choose Calendars above to get started.").font(.callout).foregroundStyle(.secondary)
             } else if !calendar.choices.contains(where: { $0.id == id }) {

@@ -96,17 +96,17 @@ private struct InventoryImportEditor: View {
                     Text("\(draft.csv.rows.count) records · \(draft.csv.fields.count) fields")
                     Text("Values are kept as text, preserving dates, catalog numbers, and leading zeros.").font(.caption).foregroundStyle(.secondary)
                 }
-                Section("Fields from your header row") {
+                Section("Fields from Your Header Row") {
                     ForEach(draft.csv.fields.indices, id: \.self) { index in Text(draft.csv.fields[index]) }
                 }
                 if let first = draft.csv.rows.first {
-                    Section("First record preview") {
+                    Section("First Record Preview") {
                         ForEach(draft.csv.fields.indices, id: \.self) { index in
                             LabeledContent(draft.csv.fields[index], value: first[index].isEmpty ? "—" : first[index])
                         }
                     }
                 }
-            }.hippoForm().navigationTitle("Import collection")
+            }.hippoForm().navigationTitle("Import Collection")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -135,8 +135,8 @@ private struct InventoryNewCollectionEditor: View {
         NavigationStack {
             Form {
                 HippoField("Collection name", text: $name, prompt: "e.g. Stuffed animals")
-                Section("Fields · one name per line") { HippoTextArea(label: "Field names", text: $fields, height: 130) }
-            }.hippoForm().navigationTitle("New collection")
+                Section("Fields · One Name per Line") { HippoTextArea(label: "Field names", text: $fields, height: 130) }
+            }.hippoForm().navigationTitle("New Collection")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -330,7 +330,7 @@ private struct InventoryRecordEditor: View {
                     }
                 }
                 if !isNew { Section { Button("Delete record", role: .destructive) { confirmingDelete = true } } }
-            }.hippoForm().navigationTitle(isNew ? "Add record" : "Edit record")
+            }.hippoForm().navigationTitle(isNew ? "Add Record" : "Edit Record")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

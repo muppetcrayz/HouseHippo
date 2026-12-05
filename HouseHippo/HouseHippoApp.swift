@@ -1267,7 +1267,7 @@ struct HouseHippoHome: View {
                 case 10: NavigationStack { FinancesView() }
                 case 12: NavigationStack { RecurringBillsView() }
                 case 11: NavigationStack { NotesHome() }
-                case 2: HomeDashboard(navigate: { selectedTab = $0 }, showCompletedTasks: showCompletedTasks)
+                case 2: HomeDashboard(navigate: { selectedTab = $0 })
                 default: MealsView()
                 }
             }.navigationSplitViewStyle(.balanced)
@@ -1275,7 +1275,7 @@ struct HouseHippoHome: View {
         TabView(selection: $selectedTab) {
             TaskList(scope: .constant("Active"), mode: .notifications).tabItem { Label("Notifications", systemImage: "bell") }.tag(0)
             TaskList(scope: $taskScope, completedTasksRequest: completedTasksRequest, mode: .tasks).tabItem { Label("Tasks", systemImage: "checklist") }.tag(1)
-            HomeDashboard(navigate: { selectedTab = $0 }, showCompletedTasks: showCompletedTasks).tabItem { Label("Dashboard", systemImage: "house") }.tag(2)
+            HomeDashboard(navigate: { selectedTab = $0 }).tabItem { Label("Dashboard", systemImage: "house") }.tag(2)
             NavigationStack { RecurringBillsView() }.tabItem { Label("Budget", systemImage: "chart.pie") }.tag(12)
             LifeHubView().tabItem { Label("Life", systemImage: "square.grid.2x2") }.tag(6)
             MealsView().tabItem { Label("Meals", systemImage: "fork.knife") }.tag(5)
@@ -1337,13 +1337,13 @@ struct TaskList: View {
                 if tasks.isEmpty { emptyState }
                 else if mode == .notifications {
                     VStack(alignment: .leading, spacing: 12) {
-                        HippoSectionHeader("Your notifications", icon: "bell", count: tasks.count)
+                        HippoSectionHeader("Your Notifications", icon: "bell", count: tasks.count)
                         HippoGrid { ForEach(tasks) { card($0, accent: .teal) } }
                     }
                 } else {
                     HippoGrid(minimum: 380, spacing: 28) {
                         if completedScope {
-                            board("Done today", icon: "checkmark.circle", accent: .green, groups: [("", tasks.filter { $0.wasCompletedToday(at: now) && !$0.isDelayed(at: now) })])
+                            board("Done Today", icon: "checkmark.circle", accent: .green, groups: [("", tasks.filter { $0.wasCompletedToday(at: now) && !$0.isDelayed(at: now) })])
                             board("Delayed", icon: "calendar.badge.clock", accent: .orange, groups: [("", tasks.filter { $0.isDelayed(at: now) })])
                         } else {
                             board("Scheduled", icon: "calendar", accent: .teal, groups: scheduledGroups(tasks.filter { !$0.isFlexibleTask }))
@@ -1630,14 +1630,14 @@ struct ReminderEditor: View {
                             Text("Create the shortcut on each iPhone that receives this notification. If you rename it, update the name here too.")
                         }
                     } header: {
-                        Text("When tapped")
+                        Text("When Tapped")
                     } footer: {
                         Text("Leave blank to open HouseHippo. Otherwise, tapping the notification runs your shortcut through Shortcuts. You may need to unlock your iPhone. A missing shortcut is reported by Shortcuts.")
                     }
                 }
                 Section("Schedule") {
                     if !reminder.isNotification {
-                        Toggle("Flexible task", isOn: Binding(get: { reminder.isFlexibleTask }, set: { flexible in
+                        Toggle("Flexible Task", isOn: Binding(get: { reminder.isFlexibleTask }, set: { flexible in
                             reminder.frequency = flexible ? .anytime : .once
                             reminder.hasDueDate = !flexible
                             if !flexible { reminder.date = Date() }
@@ -1710,7 +1710,7 @@ struct ReminderEditor: View {
                 }
                 TaskNoteSection(reminder: $reminder)
             }.hippoForm()
-            .navigationTitle(reminder.isNotification ? "Notification details" : "Task details")
+            .navigationTitle(reminder.isNotification ? "Notification Details" : "Task Details")
             .onAppear { if reminder.isUnscheduled { reminder.frequency = .anytime } }
             .task { if !reminder.isNotification { await loadLists() } }
             .toolbar {

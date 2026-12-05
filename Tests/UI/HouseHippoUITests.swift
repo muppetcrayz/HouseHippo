@@ -53,7 +53,7 @@ final class HouseHippoUITests: XCTestCase {
 
     func testDashboardCalendarSetupIsViewOnlyAndCloses() {
         navigate("Dashboard")
-        XCTAssertTrue(app.staticTexts["Today's calendar"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Today's Calendars"].waitForExistence(timeout: 5))
         app.buttons["Calendars"].click()
         XCTAssertTrue(app.buttons["Connect Apple Calendar"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value == %@", "Choose one calendar for each person. Both appear on the Dashboard, regardless of the selected task profile. Events are view-only.")).firstMatch.exists)

@@ -482,7 +482,9 @@ import CryptoKit
 
     func debts() throws -> [Debt] {
         try waitingValues(Debt.self, prefix: "payment.debt.").sorted {
-            $0.title.localizedStandardCompare($1.title) == .orderedAscending
+            if $0.balance != $1.balance { return $0.balance < $1.balance }
+            let titleOrder = $0.title.localizedStandardCompare($1.title)
+            return titleOrder == .orderedSame ? $0.id.uuidString < $1.id.uuidString : titleOrder == .orderedAscending
         }
     }
     func saveDebt(_ debt: Debt) throws {

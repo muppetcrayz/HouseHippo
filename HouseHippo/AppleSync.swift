@@ -364,7 +364,7 @@ struct AppleSyncSettingsView: View {
                     }
                     .id("reminders-list-settings")
                     if !calendars.isEmpty {
-                        Section("Reminders lists to sync") {
+                        Section("Reminders Lists to Sync") {
                             ForEach(calendars, id: \.calendarIdentifier) { calendar in
                                 Toggle(calendar.title + " · " + calendar.source.title, isOn: Binding(get: { config.calendarIDs.contains(calendar.calendarIdentifier) }, set: { selected in
                                     config.calendarIDs.removeAll { $0 == calendar.calendarIdentifier }
@@ -399,12 +399,12 @@ struct AppleSyncSettingsView: View {
                     Section { Text("Configure Apple Reminders sync on your Mac. HouseHippo changes made here reach that Mac through iCloud; keep the Mac app open for the Apple-app bridge to run.") }
                     #endif
                     if !sync.conflicts.isEmpty {
-                        Section("Sync items needing attention") {
+                        Section("Sync Items Needing Attention") {
                             ForEach(sync.conflicts) { conflict in
                                 DisclosureGroup(conflict.title) {
                                     Text(conflict.explanation)
                                     Text("HouseHippo").font(.headline); Text(conflict.local).textSelection(.enabled)
-                                    Text("Apple app").font(.headline); Text(conflict.remote).textSelection(.enabled)
+                                    Text("Apple App").font(.headline); Text(conflict.remote).textSelection(.enabled)
                                     #if os(macOS)
                                     if let task = task(for: conflict) {
                                         Button("Edit task", systemImage: "pencil") { editingTask = task }
@@ -430,7 +430,7 @@ struct AppleSyncSettingsView: View {
             .sheet(item: $editingTask, onDismiss: { sync.request() }) { task in
                 ReminderEditor(reminder: task).frame(minWidth: 340, minHeight: 500)
             }
-            .navigationTitle("Apple Reminders sync")
+            .navigationTitle("Apple Reminders Sync")
             .onAppear {
                 config = sync.settings(); sync.start()
                 #if os(macOS)

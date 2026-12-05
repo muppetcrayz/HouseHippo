@@ -354,7 +354,24 @@ precondition(month31.date == due(2030, 12, 31))
 var every3Days = Reminder(title: "Three days", message: "", date: due(2030, 1, 1), frequency: .custom, interval: 3, unit: .days)
 every3Days.moveToTomorrow(at: due(2030, 1, 2))
 every3Days.markCompleted(at: due(2030, 1, 3))
-precondition(every3Days.date == due(2030, 1, 4))
+precondition(every3Days.date == due(2030, 1, 6))
+precondition(every3Days.nextScheduledOccurrence(after: due(2030, 1, 6)) == due(2030, 1, 9))
+every3Days.undoTodayCompletion(at: due(2030, 1, 3))
+precondition(every3Days.date == due(2030, 1, 1) && every3Days.deferredUntil == due(2030, 1, 3))
+for unit in Reminder.IntervalUnit.allCases {
+    var task = Reminder(title: "Rolling interval", message: "", date: due(2030, 1, 1), frequency: .custom, interval: 7, unit: unit)
+    task.allDay = false
+    let completion = due(2030, 1, 3).addingTimeInterval(3600)
+    let component: Calendar.Component = switch unit { case .hours: .hour; case .days: .day; case .weeks: .weekOfYear; case .months: .month }
+    task.markCompleted(at: completion, calendar: calendar)
+    precondition(task.date == calendar.date(byAdding: component, value: 7, to: completion)!)
+    let restored = try JSONDecoder().decode(Reminder.self, from: JSONEncoder().encode(task))
+    precondition(restored.date == task.date)
+}
+var ended = Reminder(title: "Ended", message: "", date: due(2030, 1, 1), frequency: .custom, interval: 7, unit: .days)
+ended.recurrenceUntil = due(2030, 1, 9)
+ended.markCompleted(at: due(2030, 1, 3))
+precondition(ended.completed)
 for frequency: Reminder.Frequency in [.once, .anytime, .flexible, .daily] {
     var moved = Reminder(title: "Deferred", message: "", date: monday, frequency: frequency)
     moved.moveToTomorrow(at: monday)
@@ -368,7 +385,7 @@ for frequency: Reminder.Frequency in [.once, .anytime, .flexible, .daily] {
 var dstTask = Reminder(title: "DST", message: "", date: due(2030, 11, 2), frequency: .daily)
 dstTask.moveToTomorrow(at: due(2030, 11, 2))
 precondition(dstTask.deferredUntil == due(2030, 11, 3))
-print("Move-to-tomorrow checks passed: weekly cadence, monthly day 31, custom anchor, one-offs, flexible tasks, time preservation, DST, persistence, repeat clicks and completion undo.")
+print("Move-to-tomorrow checks passed: weekly cadence, monthly day 31, completion-based intervals, one-offs, flexible tasks, time preservation, DST, persistence, repeat clicks and completion undo.")
 }
 '''
 checks += r'''

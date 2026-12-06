@@ -8,20 +8,24 @@ struct GroceryView: View {
     @State private var confirmingClear = false
     @FocusState private var adding: Bool
     private var items: [GroceryItem] { (try? cloud.groceries()) ?? [] }
+    private var pendingNames: [String] {
+        name.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
     var body: some View {
         let snapshot = items
         let checked = snapshot.filter(\.checked)
         VStack(alignment: .leading, spacing: 12) {
             HippoSectionHeader(title: "Groceries", icon: "cart", count: snapshot.count - checked.count, accent: .green) {
                 HStack(spacing: 8) {
-                    TextField("Add an item, e.g. 2 lb apples", text: $name)
+                    TextField("Add items, e.g. apples, milk, bread", text: $name)
                         .textFieldStyle(.plain).focused($adding).onSubmit { add(); adding = true }
                         .padding(.horizontal, 11).frame(minHeight: 40)
                         .background(.background, in: RoundedRectangle(cornerRadius: 9))
                         .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Color.secondary.opacity(0.4)) }
                         .accessibilityLabel("Add groceries")
+                        .accessibilityHint("Separate multiple items with commas")
                     Button("Add", systemImage: "plus") { add() }.buttonStyle(.borderedProminent).labelStyle(.titleOnly)
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(pendingNames.isEmpty)
                 }.frame(minWidth: 260, maxWidth: 440)
             }
             if snapshot.isEmpty { HippoNotice(text: "Add your first item. Categories are suggested automatically.", icon: "cart", accent: .green) }
@@ -84,10 +88,17 @@ struct GroceryView: View {
         }
     }
     private func add() {
-        let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return }
-        do { try cloud.saveGrocery(GroceryItem(name: value)); name = "" }
-        catch { issue = error.localizedDescription }
+        let values = pendingNames
+        guard !values.isEmpty else { return }
+        for (index, value) in values.enumerated() {
+            do { try cloud.saveGrocery(GroceryItem(name: value)) }
+            catch {
+                name = values[index...].joined(separator: ", ")
+                issue = error.localizedDescription
+                return
+            }
+        }
+        name = ""
     }
     private func migrate() { do { try cloud.migrateGroceryText() } catch { issue = error.localizedDescription } }
 }

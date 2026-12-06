@@ -343,15 +343,15 @@ struct HouseholdReviewView: View {
                     }.buttonStyle(.plain)
                 }
             }
-            reviewSection("Next week's meals", icon: "fork.knife", count: mealGaps.count) {
-                let week = HouseholdReview.nextMealWeek(from: now)
-                Text("\(week[0].formatted(date: .abbreviated, time: .omitted)) – \(week[6].formatted(date: .abbreviated, time: .omitted)) · Saturday–Friday")
+            reviewSection("Meals · next 7 days", icon: "fork.knife", count: mealGaps.count) {
+                let week = HouseholdReview.upcomingMealDays(from: now)
+                Text("\(week[0].formatted(date: .abbreviated, time: .omitted)) – \(week[6].formatted(date: .abbreviated, time: .omitted)) · Starting tomorrow")
                     .font(.caption).foregroundStyle(.secondary)
                 if mealGaps.isEmpty { clear("Dinner is planned for every day.") }
                 ForEach(mealGaps, id: \.self) { date in
                     reviewRow(date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()), detail: "Dinner not planned")
                 }
-                NavigationLink { MealsPage(initialWeek: week[0]) } label: { Label("Plan next week's meals", systemImage: "arrow.right") }
+                NavigationLink { MealsPage(initialWeek: week[0]) } label: { Label("Plan meals", systemImage: "arrow.right") }
             }
             NavigationLink { InboxView() } label: { Label("Sort the household inbox", systemImage: "tray") }
         }.hippoCanvasPage("Weekly Review")
@@ -395,7 +395,7 @@ struct HouseholdReviewView: View {
                 if HouseholdReview.needsAttention(record, updates: try cloud.waitingUpdates(for: record.id), at: now) { loadedWaiting.append(record) }
             }
             let loadedBorrowed = try cloud.borrowedItems().filter { $0.returnedAt == nil }
-            let loadedGaps = try HouseholdReview.nextMealWeek(from: now).filter { date in
+            let loadedGaps = try HouseholdReview.upcomingMealDays(from: now).filter { date in
                 let text = try cloud.read(MealWeek.storageKey(for: date)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
                 return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }

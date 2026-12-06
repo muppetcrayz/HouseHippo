@@ -92,14 +92,23 @@ checks = r'''
             require(try inboxReopened.inboxCaptures() == [pending])
             let exported = try JSONDecoder().decode(CloudStore.Backup.self, from: inboxDB.exportBackup())
             precondition(exported.entries.contains { $0.key == "inbox.capture." + pending.id.uuidString })
-            let nextMealDays = HouseholdReview.nextMealWeek(from: followDay, calendar: followCalendar)
-            precondition(nextMealDays.count == 7 && followCalendar.component(.weekday, from: nextMealDays[0]) == 7)
-            precondition(followCalendar.component(.day, from: nextMealDays[0]) == 9 && followCalendar.component(.day, from: nextMealDays[6]) == 15)
+            let nextMealDays = HouseholdReview.upcomingMealDays(from: followDay, calendar: followCalendar)
+            precondition(nextMealDays.count == 7 && followCalendar.component(.weekday, from: nextMealDays[0]) == 2)
+            precondition(followCalendar.component(.day, from: nextMealDays[0]) == 4 && followCalendar.component(.day, from: nextMealDays[6]) == 10)
             let end = HouseholdReview.end(from: followDay, calendar: followCalendar)
             precondition(followCalendar.component(.hour, from: end) == 0 && followCalendar.component(.day, from: end) == 10)
             let saturday = followCalendar.date(from: DateComponents(year: 2030, month: 12, day: 28))!
-            let yearWeek = HouseholdReview.nextMealWeek(from: saturday, calendar: followCalendar)
-            precondition(followCalendar.component(.year, from: yearWeek[0]) == 2031 && followCalendar.component(.day, from: yearWeek[0]) == 4)
+            let yearWeek = HouseholdReview.upcomingMealDays(from: saturday, calendar: followCalendar)
+            precondition(followCalendar.component(.year, from: yearWeek[0]) == 2030 && followCalendar.component(.day, from: yearWeek[0]) == 29 && followCalendar.component(.year, from: yearWeek[6]) == 2031 && followCalendar.component(.day, from: yearWeek[6]) == 4)
+            // Regression: Saturday Dec 5 must not jump to the Dec 12 meal week.
+            let reviewSaturday = followCalendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 22))!
+            let immediateMeals = HouseholdReview.upcomingMealDays(from: reviewSaturday, calendar: followCalendar)
+            precondition(followCalendar.component(.day, from: immediateMeals[0]) == 6)
+            precondition(followCalendar.component(.day, from: immediateMeals[6]) == 12)
+            let springSaturday = followCalendar.date(from: DateComponents(year: 2026, month: 3, day: 7, hour: 22))!
+            let springMeals = HouseholdReview.upcomingMealDays(from: springSaturday, calendar: followCalendar)
+            precondition(springMeals.allSatisfy { followCalendar.component(.hour, from: $0) == 0 })
+            precondition(springMeals[1].timeIntervalSince(springMeals[0]) == 23 * 3600)
             let quietDate = followCalendar.date(byAdding: .day, value: -7, to: followDay)!
             var quiet = WaitingRecord(title: "Quiet", createdAt: quietDate)
             precondition(HouseholdReview.needsAttention(quiet, updates: [], at: followDay, calendar: followCalendar))

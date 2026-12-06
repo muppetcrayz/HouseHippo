@@ -832,8 +832,8 @@ enum HouseholdReview {
     static func end(from now: Date, calendar: Calendar = .current) -> Date {
         calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: now))!
     }
-    static func nextMealWeek(from now: Date, calendar: Calendar = .current) -> [Date] {
-        let start = calendar.date(byAdding: .day, value: 7, to: MealWeek.start(containing: now, calendar: calendar))!
+    static func upcomingMealDays(from now: Date, calendar: Calendar = .current) -> [Date] {
+        let start = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))!
         return (0..<7).map { calendar.date(byAdding: .day, value: $0, to: start)! }
     }
     static func needsAttention(_ record: WaitingRecord, updates: [WaitingUpdate], at now: Date, calendar: Calendar = .current) -> Bool {
@@ -1336,9 +1336,17 @@ struct HouseHippoHome: View {
             TaskList(scope: .constant("Active"), mode: .notifications).tabItem { Label("Notifications", systemImage: "bell") }.tag(0)
             TaskList(scope: $taskScope, completedTasksRequest: completedTasksRequest, mode: .tasks).tabItem { Label("Tasks", systemImage: "checklist") }.tag(1)
             HomeDashboard(navigate: { selectedTab = $0 }).tabItem { Label("Dashboard", systemImage: "house") }.tag(2)
-            NavigationStack { RecurringBillsView() }.tabItem { Label("Budget", systemImage: "chart.pie") }.tag(12)
-            LifeHubView().tabItem { Label("Life", systemImage: "square.grid.2x2") }.tag(6)
             MealsView().tabItem { Label("Meals", systemImage: "fork.knife") }.tag(5)
+            NavigationStack { WaitingForView() }.tabItem { Label("Waiting For", systemImage: "clock") }.tag(6)
+            NavigationStack { ChecklistsView() }.tabItem { Label("Checklists", systemImage: "list.bullet.clipboard") }.tag(13)
+            NavigationStack { InboxView() }.tabItem { Label("Inbox", systemImage: "tray") }.tag(14)
+            NavigationStack { HouseholdReviewView() }.tabItem { Label("Weekly Review", systemImage: "calendar.badge.checkmark") }.tag(15)
+            NavigationStack { BorrowingLendingView() }.tabItem { Label("Borrowing & Lending", systemImage: "arrow.left.arrow.right") }.tag(7)
+            NavigationStack { LastTimeView() }.tabItem { Label("Last Time", systemImage: "calendar.badge.clock") }.tag(8)
+            InventoryView().tabItem { Label("Inventory", systemImage: "archivebox") }.tag(9)
+            NavigationStack { FinancesView() }.tabItem { Label("Finances", systemImage: "creditcard") }.tag(10)
+            NavigationStack { RecurringBillsView() }.tabItem { Label("Budget", systemImage: "chart.pie") }.tag(12)
+            NavigationStack { NotesHome() }.tabItem { Label("Notes", systemImage: "note.text") }.tag(11)
         }
             #endif
         }

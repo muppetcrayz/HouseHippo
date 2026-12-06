@@ -375,7 +375,44 @@ struct WaitingRecord: Identifiable, Codable, Equatable {
     var title: String
     var createdAt = Date()
     var resolvedAt: Date?
+    var followUpDate: Date?
+    func needsFollowUp(at now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard deletedAt == nil, resolvedAt == nil, let followUpDate else { return false }
+        return calendar.startOfDay(for: followUpDate) <= calendar.startOfDay(for: now)
+    }
     var deletedAt: Date?
+}
+
+struct InboxCapture: Identifiable, Codable, Equatable {
+    enum Destination: String, Codable, CaseIterable {
+        case task = "Flexible task", note = "Note", grocery = "Grocery item", waiting = "Waiting For"
+    }
+    var id = UUID()
+    var text: String
+    var createdAt = Date()
+    var processedAt: Date?
+    var deletedAt: Date?
+    var isPending: Bool { processedAt == nil && deletedAt == nil }
+    var title: String { text.components(separatedBy: .newlines).first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })?.trimmingCharacters(in: .whitespaces) ?? "" }
+}
+
+struct ChecklistItem: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var title: String
+    var completed = false
+}
+
+struct HouseholdChecklist: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var title: String
+    var items: [ChecklistItem]
+    var isTemplate = true
+    var createdAt = Date()
+    var deletedAt: Date?
+    var isComplete: Bool { !items.isEmpty && items.allSatisfy(\.completed) }
+    func start() -> HouseholdChecklist {
+        HouseholdChecklist(title: title, items: items.map { ChecklistItem(title: $0.title) }, isTemplate: false)
+    }
 }
 
 struct WaitingUpdate: Identifiable, Codable, Equatable {
@@ -788,6 +825,23 @@ enum MealWeek {
     static func storageKey(for date: Date, calendar: Calendar = .current) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "househippo.dinnerDate.%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+    }
+}
+
+enum HouseholdReview {
+    static func end(from now: Date, calendar: Calendar = .current) -> Date {
+        calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: now))!
+    }
+    static func nextMealWeek(from now: Date, calendar: Calendar = .current) -> [Date] {
+        let start = calendar.date(byAdding: .day, value: 7, to: MealWeek.start(containing: now, calendar: calendar))!
+        return (0..<7).map { calendar.date(byAdding: .day, value: $0, to: start)! }
+    }
+    static func needsAttention(_ record: WaitingRecord, updates: [WaitingUpdate], at now: Date, calendar: Calendar = .current) -> Bool {
+        guard record.deletedAt == nil, record.resolvedAt == nil else { return false }
+        if record.followUpDate != nil { return record.needsFollowUp(at: now, calendar: calendar) }
+        let latest = updates.filter { $0.deletedAt == nil && $0.recordID == record.id }.map(\.date).max() ?? record.createdAt
+        let cutoff = calendar.date(byAdding: .day, value: -7, to: calendar.startOfDay(for: now))!
+        return calendar.startOfDay(for: latest) <= cutoff
     }
 }
 
@@ -1247,6 +1301,9 @@ struct HouseHippoHome: View {
                         Label("Tasks", systemImage: "checklist").tag(1)
                         Section("Life Management") {
                             Label("Waiting For", systemImage: "clock").tag(6)
+                            Label("Checklists", systemImage: "list.bullet.clipboard").tag(13)
+                            Label("Inbox", systemImage: "tray").tag(14)
+                            Label("Weekly Review", systemImage: "calendar.badge.checkmark").tag(15)
                             Label("Borrowing & Lending", systemImage: "arrow.left.arrow.right").tag(7)
                             Label("Last Time", systemImage: "calendar.badge.clock").tag(8)
                             Label("Inventory", systemImage: "archivebox").tag(9)
@@ -1261,6 +1318,9 @@ struct HouseHippoHome: View {
                 switch selectedTab {
                 case 1: TaskList(scope: $taskScope, completedTasksRequest: completedTasksRequest, mode: .tasks)
                 case 6: NavigationStack { WaitingForView() }
+                case 13: NavigationStack { ChecklistsView() }
+                case 14: NavigationStack { InboxView() }
+                case 15: NavigationStack { HouseholdReviewView() }
                 case 7: NavigationStack { BorrowingLendingView() }
                 case 8: NavigationStack { LastTimeView() }
                 case 9: InventoryView()
@@ -1522,7 +1582,7 @@ struct TaskList: View {
                 Button("Move back to today", systemImage: "arrow.uturn.backward") { Task { await store.moveBackToToday(task) } }
             }
             if task.canMoveToTomorrow && !completedScope {
-                Button("Move to tomorrow", systemImage: "calendar.badge.clock") { Task { await store.moveToTomorrow(task) } }
+                Button(task.list.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("Work") == .orderedSame ? "Move to next weekday" : "Move to tomorrow", systemImage: "calendar.badge.clock") { Task { await store.moveToTomorrow(task) } }
             }
             if !completedScope && task.nextRepeatDate() != nil {
                 Button("Move to next repeat", systemImage: "calendar.badge.arrow.right") { Task { await store.moveToNextRepeat(task) } }
@@ -1745,10 +1805,12 @@ private extension UTType {
 }
 
 struct MealsView: View {
-    var body: some View { NavigationStack { MealsPage() } }
+    var initialWeek = Date()
+    var body: some View { NavigationStack { MealsPage(initialWeek: initialWeek) } }
 }
 
-private struct MealsPage: View {
+struct MealsPage: View {
+    init(initialWeek: Date) { _week = State(initialValue: MealWeek.start(containing: initialWeek)) }
     @ObservedObject private var cloud = CloudStore.shared
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass

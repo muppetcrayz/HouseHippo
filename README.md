@@ -126,7 +126,7 @@ The Dashboard shows today's events for Sage and Dan together, independently of t
 
 Tasks, Dashboard, and Last Time support personal views. Finances, Borrowing & Lending, Waiting For, Notes, Inventory, Meals, and Groceries use the shared household iCloud store without filtering by the selected person. Both accounts must join the same household for cross-account syncing.
 
-Calendar events are display-only: HouseHippo has no event creation, editing, deletion, or RSVP actions. Apple requires **Full Access** permission to read events, even for a display-only integration. HouseHippo queries only the selected calendars for the current local day; events are read directly from Apple Calendar and are not copied into the household database. All-day and overlapping multi-day events are included. A missing calendar shows an unavailable message rather than substituting another calendar. Changes refresh automatically while the Dashboard is open and when returning to the app.
+Calendar events are display-only: HouseHippo has no event creation, editing, deletion, or RSVP actions. Apple requires **Full Access** permission to read events, even for a display-only integration. HouseHippo queries only the selected calendars for the current local day on Dashboard and the seven days starting tomorrow in Weekly Review; events are read directly from Apple Calendar and are not copied into the household database. All-day and overlapping multi-day events are included. A missing calendar shows an unavailable message rather than substituting another calendar. Changes refresh automatically while the Dashboard is open and when returning to the app.
 
 To verify on signed devices, select an Apple calendar and a Google calendar, check timed/all-day/recurring/overnight events against Apple Calendar, and confirm an event in a third calendar stays hidden. Check permission denial/revocation, unavailable selected calendars, switching the task profile, and local-day rollover. These checks need real calendar accounts and are not covered by automated builds.
 
@@ -134,3 +134,22 @@ If the Dashboard says **No events today** while Apple Calendar shows events, ope
 
 
 Waiting For records offer **Mark resolved** in Record options. Resolved records disappear from the active list while retaining their updates. Enable **Show resolved** to view them and use **Reopen** to bring one back.
+
+
+### Follow-ups and reusable checklists
+
+Waiting For records support an optional **Schedule a follow-up** date when creating or opening a record. Due and overdue follow-ups appear on the Dashboard; open one to add updates, change or clear the date, or mark it resolved. Resolved and deleted records do not appear in follow-ups. Dates are day-based and do not schedule notifications.
+
+Open **Checklists** in the Mac Life Management sidebar or the iPhone/iPad **Life** tab. Use **Add template**, enter a name and one item per line, then save. **Start checklist** creates a fresh, independent copy with every item unchecked. Check items off in the Checklists section; completed copies are hidden unless **Show completed** is enabled. Editing or deleting a template preserves existing copies and their progress. Templates and checklists use the shared household store and are included in backups.
+
+
+### Inbox and weekly review
+
+Use **Quick capture** on the Dashboard or in **Inbox** to save text without choosing a destination. Inbox is shared with the household and lists oldest captures first. Choose **Sort or edit** to revise the text, keep it in the inbox, or move it to a flexible task, notebook note, grocery item, or Waiting For record. Task assignment is selectable; new tasks have no due date. The first line becomes a task/note/Waiting For title, with longer text preserved in task notes, note content, or the first Waiting For update. Grocery conversion creates one item containing the full text. Conversion saves the destination and removes the capture from the active inbox together; failures leave the capture available. Processed and deleted captures cannot be restored by a stale editor. Captures are included in household backups.
+
+**Weekly Review** gathers overdue tasks for everyone, unpaid one-off bills overdue or due in the next seven calendar days (today plus six), recurring bills scheduled in that window, Waiting For records needing attention, outstanding borrowed/lent items, and unplanned dinners for the next Saturday–Friday meal week. A Waiting For record needs attention when its follow-up is due, or—without a follow-up date—its latest update is at least seven calendar days old. A future follow-up date takes precedence over inactivity. Borrowed/lent items have no assumed return deadline. Recurring bills remain assumed paid, matching Budget. Open entries to manage them; **Plan next week's meals** opens the displayed week directly. Review updates as household data changes, with a manual Refresh button as well.
+
+Find Inbox and Weekly Review in the Mac Life Management sidebar, the mobile Life tab, or Dashboard links.
+
+
+Weekly Review also shows **Next Week's Calendars**, grouped into Sage and Dan. Its date range is the next seven calendar days starting tomorrow, so a Sunday-night review covers Monday–Sunday. Dates, times, all-day events, and overlapping multi-day events are shown; canceled events and travel-time/travel-back entries are omitted as on Dashboard. Use **Calendars** in the review to connect or choose each person's calendar. These are the same device-local selections used on Dashboard. Events refresh while the review is open, when returning to the app, on calendar changes, and with the review's Refresh button. Calendar events remain read-only and are not copied into the household store.

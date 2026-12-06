@@ -430,6 +430,61 @@ final class RecurrenceTests: XCTestCase {
         XCTAssertEqual(reader.resets, 0)
         XCTAssertTrue(reader.queries.isEmpty)
     }
+    func testSundayReviewShowsMondayThroughSundayForBothPeople() {
+        let review = DashboardCalendarStore(defaults: defaults, reader: reader, scope: .upcomingWeek)
+        review.sageID = "apple"; review.danID = "google"
+        reader.events = [
+            item("today only", "2026-12-06T15:00:00Z", "2026-12-06T16:00:00Z"),
+            item("ends at start", "2026-12-06T23:00:00Z", "2026-12-07T05:00:00Z"),
+            item("overnight", "2026-12-07T04:00:00Z", "2026-12-07T06:00:00Z"),
+            item("Monday Sage", "2026-12-07T15:00:00Z", "2026-12-07T16:00:00Z"),
+            item("Tuesday all day", "2026-12-08T05:00:00Z", "2026-12-09T05:00:00Z", calendarID: "google", allDay: true),
+            item("Sunday Dan", "2026-12-13T20:00:00Z", "2026-12-13T21:00:00Z", calendarID: "google"),
+            item("next Monday", "2026-12-14T05:00:00Z", "2026-12-14T06:00:00Z"),
+            item("private", "2026-12-07T15:00:00Z", "2026-12-07T16:00:00Z", calendarID: "private"),
+            item("canceled", "2026-12-07T15:00:00Z", "2026-12-07T16:00:00Z", canceled: true),
+            item("TRAVEL TIME to event", "2026-12-07T15:00:00Z", "2026-12-07T16:00:00Z")]
+        review.refresh(at: date("2026-12-07T02:00:00Z"), calendar: calendar)
+        XCTAssertEqual(reader.queries.last?.0.start, date("2026-12-07T05:00:00Z"))
+        XCTAssertEqual(reader.queries.last?.0.end, date("2026-12-14T05:00:00Z"))
+        XCTAssertEqual(reader.queries.last?.1, Set(["apple", "google"]))
+        XCTAssertEqual(review.items.map(\.id), ["overnight", "Monday Sage", "Tuesday all day", "Sunday Dan"])
+    }
+    func testReviewUsesSevenCalendarDaysAcrossDSTAndYearBoundary() {
+        let review = DashboardCalendarStore(defaults: defaults, reader: reader, scope: .upcomingWeek)
+        review.sageID = "apple"
+        for (now, start, end, hours) in [
+            ("2026-03-07T16:00:00Z", "2026-03-08T05:00:00Z", "2026-03-15T04:00:00Z", 167.0),
+            ("2026-10-31T16:00:00Z", "2026-11-01T04:00:00Z", "2026-11-08T05:00:00Z", 169.0),
+            ("2026-12-31T16:00:00Z", "2027-01-01T05:00:00Z", "2027-01-08T05:00:00Z", 168.0)] {
+            review.refresh(at: date(now), calendar: calendar)
+            XCTAssertEqual(reader.queries.last?.0.start, date(start))
+            XCTAssertEqual(reader.queries.last?.0.end, date(end))
+            XCTAssertEqual(reader.queries.last!.0.duration, hours * 3600)
+        }
+    }
+    func testReviewSharesLocalChoicesWithDashboardAndHandlesRevocation() {
+        let review = DashboardCalendarStore(defaults: defaults, reader: reader, scope: .upcomingWeek)
+        store.sageID = "apple"; store.danID = "google"
+        review.refresh()
+        XCTAssertEqual(review.sageID, "apple"); XCTAssertEqual(review.danID, "google")
+        review.danID = ""
+        store.refresh()
+        XCTAssertEqual(store.danID, "")
+        review.sageID = "missing"
+        reader.queries.removeAll()
+        review.refresh()
+        XCTAssertTrue(reader.queries.isEmpty)
+        XCTAssertTrue(review.items.isEmpty)
+        review.sageID = "apple"
+        reader.authorizationStatus = .denied
+        reader.queries.removeAll()
+        review.refresh()
+        XCTAssertFalse(review.authorized)
+        XCTAssertTrue(review.items.isEmpty)
+        XCTAssertTrue(reader.queries.isEmpty)
+        XCTAssertEqual(reader.accessRequests, 0)
+    }
     func testConnectGrantDenialAndFailure() async {
         reader.authorizationStatus = .notDetermined
         await store.connect()

@@ -388,6 +388,75 @@ import CryptoKit
             return try JSONDecoder().decode(type, from: data)
         }
     }
+    func inboxCaptures() throws -> [InboxCapture] {
+        try waitingValues(InboxCapture.self, prefix: "inbox.capture.").filter(\.isPending)
+            .sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt < $1.createdAt }
+    }
+    func saveInboxCapture(_ capture: InboxCapture) throws {
+        let key = "inbox.capture." + capture.id.uuidString
+        if let data = try read(key), !(try JSONDecoder().decode(InboxCapture.self, from: data)).isPending {
+            throw NSError(domain: "HouseHippo", code: 7, userInfo: [NSLocalizedDescriptionKey: "This inbox item has already been processed or deleted."])
+        }
+        guard !capture.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw NSError(domain: "HouseHippo", code: 7, userInfo: [NSLocalizedDescriptionKey: "Enter something to capture."])
+        }
+        try put(JSONEncoder().encode(capture), key: key)
+    }
+    func convertInboxCapture(_ original: InboxCapture, text: String, to destination: InboxCapture.Destination, owner: Reminder.Owner = .shared) throws {
+        guard let data = try read("inbox.capture." + original.id.uuidString),
+              let current = try? JSONDecoder().decode(InboxCapture.self, from: data), current.isPending, current == original else {
+            throw NSError(domain: "HouseHippo", code: 7, userInfo: [NSLocalizedDescriptionKey: "This inbox item changed or was already processed. Reopen it and try again."])
+        }
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else {
+            throw NSError(domain: "HouseHippo", code: 7, userInfo: [NSLocalizedDescriptionKey: "Enter text before converting this item."])
+        }
+        let title = InboxCapture(text: value).title
+        try beginBatch()
+        defer { endBatch() }
+        do {
+            switch destination {
+            case .task:
+                var task = Reminder(id: original.id, title: title, message: "", date: Date(), frequency: .anytime)
+                task.kind = .task; task.hasDueDate = false; task.owner = owner
+                task.list = owner == .shared ? "One-off general tasks" : "One-off personal tasks"
+                task.taskNote = value == title ? nil : value
+                try save(task)
+            case .note:
+                try saveNote(HouseNote(id: original.id, title: title, body: value))
+            case .grocery:
+                try saveGrocery(GroceryItem(id: original.id, name: value))
+            case .waiting:
+                let record = WaitingRecord(id: original.id, title: title)
+                try saveWaitingRecord(record)
+                if value != title { try saveWaitingUpdate(WaitingUpdate(id: original.id, recordID: record.id, text: value)) }
+            }
+            var processed = current
+            processed.text = value; processed.processedAt = Date()
+            try saveInboxCapture(processed)
+            try context.save()
+            revision += 1
+        } catch { context.rollback(); throw error }
+    }
+    func checklists() throws -> [HouseholdChecklist] {
+        try waitingValues(HouseholdChecklist.self, prefix: "checklist.")
+            .filter { $0.deletedAt == nil }.sorted { $0.createdAt > $1.createdAt }
+    }
+    func saveChecklist(_ checklist: HouseholdChecklist) throws {
+        let key = "checklist." + checklist.id.uuidString
+        if let data = try read(key), try JSONDecoder().decode(HouseholdChecklist.self, from: data).deletedAt != nil {
+            throw NSError(domain: "HouseHippo", code: 7, userInfo: [NSLocalizedDescriptionKey: "This checklist was deleted."])
+        }
+        try put(JSONEncoder().encode(checklist), key: key)
+    }
+    func setChecklistItem(_ itemID: UUID, completed: Bool, checklistID: UUID) throws {
+        guard var checklist = try checklists().first(where: { $0.id == checklistID }),
+              !checklist.isTemplate, let index = checklist.items.firstIndex(where: { $0.id == itemID }) else {
+            throw NSError(domain: "HouseHippo", code: 7, userInfo: [NSLocalizedDescriptionKey: "This checklist item is no longer available."])
+        }
+        checklist.items[index].completed = completed
+        try saveChecklist(checklist)
+    }
     func waitingRecords(includeResolved: Bool = false) throws -> [WaitingRecord] {
         try waitingValues(WaitingRecord.self, prefix: "waiting.record.").filter { $0.deletedAt == nil && (includeResolved || $0.resolvedAt == nil) }.sorted {
             let order = $0.title.localizedStandardCompare($1.title)

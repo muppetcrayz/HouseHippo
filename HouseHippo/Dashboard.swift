@@ -8,6 +8,8 @@ struct HomeDashboard: View {
     @StateObject private var calendar = DashboardCalendarStore()
     @State private var now = Date()
     @State private var search = ""
+    @State private var followUps: [WaitingRecord] = []
+    @State private var followUpIssue: String?
     @State private var editing: Reminder?
     @State private var randomPick: Reminder?
     @State private var randomToday = false
@@ -37,6 +39,7 @@ struct HomeDashboard: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         header
+                        QuickCaptureCard()
                         let wide = geometry.size.width >= 880
                         let overviewLayout = wide
                             ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
@@ -47,6 +50,7 @@ struct HomeDashboard: View {
                             dinnerCard
                                 .frame(width: wide ? 260 : nil)
                         }
+                        followUpBoard
                         taskBoard("Today's Tasks", icon: "sun.max", tasks: today, accent: .teal, todayRandom: true)
                         taskBoard("Flexible Tasks", icon: "leaf", tasks: flexible, accent: .orange)
                     }.padding(20)
@@ -70,7 +74,31 @@ struct HomeDashboard: View {
             }
             .task { do { try cloud.migrateMealDates() } catch { cloud.report(error) } }
             .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
-            .onAppear { now = Date() }
+            .onAppear { now = Date(); reloadFollowUps() }
+            .onChange(of: cloud.revision) { _, _ in reloadFollowUps() }
+        }
+    }
+    private func reloadFollowUps() {
+        do { followUps = try cloud.waitingRecords(); followUpIssue = nil }
+        catch { followUpIssue = error.localizedDescription }
+    }
+    private var followUpBoard: some View {
+        let due = followUps.filter { $0.needsFollowUp(at: now) }.sorted { ($0.followUpDate ?? .distantFuture) < ($1.followUpDate ?? .distantFuture) }
+        return VStack(alignment: .leading, spacing: 12) {
+            if let followUpIssue { Text(followUpIssue).foregroundStyle(.red) }
+            if !due.isEmpty {
+                boardTitle("Follow-ups", icon: "clock.badge.exclamationmark", count: due.count, accent: .orange)
+                ForEach(due) { record in
+                    NavigationLink { WaitingRecordView(record: record) } label: {
+                        HStack {
+                            Text(record.title).font(.headline)
+                            Spacer()
+                            if let date = record.followUpDate { Text(date.formatted(date: .abbreviated, time: .omitted)).font(.caption) }
+                            Image(systemName: "chevron.right")
+                        }.padding(16).hippoCard()
+                    }.buttonStyle(.plain)
+                }
+            }
         }
     }
     private var header: some View {
@@ -92,6 +120,10 @@ struct HomeDashboard: View {
                     editing = task
                 }.buttonStyle(.borderedProminent).tint(.teal)
             }
+            HStack(spacing: 12) {
+                NavigationLink { InboxView() } label: { Label("Inbox", systemImage: "tray") }
+                NavigationLink { HouseholdReviewView() } label: { Label("Weekly review", systemImage: "calendar.badge.checkmark") }
+            }.buttonStyle(.bordered)
         }
     }
     private var welcome: some View {
@@ -237,5 +269,138 @@ private struct DashboardTaskCard: View {
             }
             Button("Delete task", role: .destructive) { Task { await store.delete(task) } }
         }
+    }
+}
+
+struct HouseholdReviewView: View {
+    @EnvironmentObject private var store: ReminderStore
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var cloud = CloudStore.shared
+    @StateObject private var calendars = DashboardCalendarStore(scope: .upcomingWeek)
+    @State private var now = Date()
+    @State private var payments: [PaymentDue] = []
+    @State private var recurring: [ReviewBill] = []
+    @State private var waiting: [WaitingRecord] = []
+    @State private var borrowed: [BorrowedItem] = []
+    @State private var mealGaps: [Date] = []
+    @State private var issue: String?
+    @State private var editingTask: Reminder?
+    private struct ReviewBill: Identifiable {
+        let bill: RecurringBill
+        let date: Date
+        var id: String { bill.id.uuidString + ":" + String(date.timeIntervalSinceReferenceDate) }
+    }
+    private var overdueTasks: [Reminder] {
+        store.reminders.filter { !$0.isNotification && !$0.completed && $0.deletedAt == nil && $0.isOverdue(at: now) }
+            .sorted(by: Reminder.dashboardOrderedBefore)
+    }
+    var body: some View {
+        HippoCanvas {
+            HippoPageHeader(title: "Weekly Review", summary: Text("Shared household · next 7 days from \(now.formatted(date: .abbreviated, time: .omitted))")) {
+                Button("Refresh", systemImage: "arrow.clockwise") { now = Date(); reload(); calendars.reload(at: now) }
+            }
+            if let issue { HippoNotice(text: issue, icon: "exclamationmark.triangle", accent: .orange) }
+            DashboardCalendar(calendar: calendars, now: now)
+            reviewSection("Overdue tasks", icon: "checklist", count: overdueTasks.count) {
+                if overdueTasks.isEmpty { clear("No overdue tasks.") }
+                ForEach(overdueTasks) { task in
+                    Button { editingTask = task } label: {
+                        reviewRow(task.title, detail: "\(task.owner.displayName) · \(task.effectiveDate.formatted(date: .abbreviated, time: .omitted))")
+                    }.buttonStyle(.plain)
+                }
+            }
+            reviewSection("Bills", icon: "creditcard", count: payments.count + recurring.count) {
+                Text("Unpaid one-off bills overdue or due in the next 7 days, plus scheduled recurring bills. Recurring bills are assumed paid.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if payments.isEmpty && recurring.isEmpty { clear("No bills in this window.") }
+                ForEach(payments) { payment in
+                    NavigationLink { FinancesView() } label: {
+                        reviewRow(payment.title, detail: "\(payment.date.formatted(date: .abbreviated, time: .omitted)) · \(MoneyEntry.money(payment.cents))" + (payment.date < Calendar.current.startOfDay(for: now) ? " · Overdue" : ""))
+                    }.buttonStyle(.plain)
+                }
+                ForEach(recurring) { occurrence in
+                    NavigationLink { RecurringBillsView() } label: {
+                        reviewRow(occurrence.bill.title, detail: "\(occurrence.date.formatted(date: .abbreviated, time: .omitted)) · \(MoneyEntry.money(occurrence.bill.cents)) · Recurring")
+                    }.buttonStyle(.plain)
+                }
+            }
+            reviewSection("Waiting For", icon: "clock", count: waiting.count) {
+                Text("Follow-ups due now, or records without a follow-up date that have been quiet for at least 7 days.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if waiting.isEmpty { clear("Nothing needs chasing.") }
+                ForEach(waiting) { record in
+                    NavigationLink { WaitingRecordView(record: record) } label: {
+                        reviewRow(record.title, detail: record.followUpDate.map { "Follow up " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "No update in at least 7 days")
+                    }.buttonStyle(.plain)
+                }
+            }
+            reviewSection("Borrowing & Lending", icon: "arrow.left.arrow.right", count: borrowed.count) {
+                Text("All outstanding items; no return deadlines are assumed.").font(.caption).foregroundStyle(.secondary)
+                if borrowed.isEmpty { clear("Everything has been returned.") }
+                ForEach(borrowed) { item in
+                    NavigationLink { BorrowingLendingView() } label: {
+                        reviewRow(item.item, detail: "\(item.person) · \(item.direction.label)")
+                    }.buttonStyle(.plain)
+                }
+            }
+            reviewSection("Next week's meals", icon: "fork.knife", count: mealGaps.count) {
+                let week = HouseholdReview.nextMealWeek(from: now)
+                Text("\(week[0].formatted(date: .abbreviated, time: .omitted)) – \(week[6].formatted(date: .abbreviated, time: .omitted)) · Saturday–Friday")
+                    .font(.caption).foregroundStyle(.secondary)
+                if mealGaps.isEmpty { clear("Dinner is planned for every day.") }
+                ForEach(mealGaps, id: \.self) { date in
+                    reviewRow(date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()), detail: "Dinner not planned")
+                }
+                NavigationLink { MealsPage(initialWeek: week[0]) } label: { Label("Plan next week's meals", systemImage: "arrow.right") }
+            }
+            NavigationLink { InboxView() } label: { Label("Sort the household inbox", systemImage: "tray") }
+        }.hippoCanvasPage("Weekly Review")
+        .task { reload() }
+        .onChange(of: cloud.revision) { _, _ in reload() }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { now = Date(); reload() } }
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { value in
+            let changedDay = !Calendar.current.isDate(now, inSameDayAs: value)
+            now = value
+            if changedDay { reload() }
+        }
+        .sheet(item: $editingTask) { ReminderEditor(reminder: $0).frame(minWidth: 340, minHeight: 500) }
+    }
+    private func reviewSection<Content: View>(_ title: String, icon: String, count: Int, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label(title, systemImage: icon).font(.title3.bold())
+                Text(count, format: .number).font(.caption).foregroundStyle(.secondary)
+            }
+            content()
+        }.padding(16).hippoCard()
+    }
+    private func reviewRow(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).foregroundStyle(.primary)
+            Text(detail).font(.caption).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+    }
+    private func clear(_ message: String) -> some View { Text(message).foregroundStyle(.secondary).font(.callout) }
+    private func reload() {
+        do {
+            try cloud.migrateMealDates()
+            let start = Calendar.current.startOfDay(for: now)
+            let end = HouseholdReview.end(from: now)
+            let loadedPayments = try cloud.paymentsDue().filter { $0.paidAt == nil && $0.date < end }.sorted { $0.date < $1.date }
+            let loadedRecurring = try cloud.recurringBills().flatMap { bill in
+                bill.occurrences(from: start, to: end).map { ReviewBill(bill: bill, date: $0) }
+            }.sorted { $0.date < $1.date }
+            var loadedWaiting: [WaitingRecord] = []
+            for record in try cloud.waitingRecords() {
+                if HouseholdReview.needsAttention(record, updates: try cloud.waitingUpdates(for: record.id), at: now) { loadedWaiting.append(record) }
+            }
+            let loadedBorrowed = try cloud.borrowedItems().filter { $0.returnedAt == nil }
+            let loadedGaps = try HouseholdReview.nextMealWeek(from: now).filter { date in
+                let text = try cloud.read(MealWeek.storageKey(for: date)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            payments = loadedPayments; recurring = loadedRecurring; waiting = loadedWaiting
+            borrowed = loadedBorrowed; mealGaps = loadedGaps; issue = nil
+        } catch { issue = "Could not refresh the review. " + error.localizedDescription }
     }
 }

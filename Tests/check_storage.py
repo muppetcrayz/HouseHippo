@@ -31,11 +31,135 @@ checks = r'''
         defaults.set("My notes", forKey: "househippo.notes")
         let db = CloudStore(directory: base, cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
         precondition(db.loadError == nil)
+        func require(_ value: Bool) { precondition(value) }
+        var followCalendar = Calendar(identifier: .gregorian)
+        followCalendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let followDay = followCalendar.date(from: DateComponents(year: 2030, month: 11, day: 3))!
+        do {
+            let inboxDirectory = base.appendingPathComponent("inbox-features")
+            let inboxDB = CloudStore(directory: inboxDirectory, cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
+            let longText = "Call plumber\nAsk about the kitchen leak"
+            for destination in InboxCapture.Destination.allCases {
+                let capture = InboxCapture(text: longText)
+                try inboxDB.saveInboxCapture(capture)
+                try inboxDB.convertInboxCapture(capture, text: longText, to: destination, owner: .husband)
+                require(try inboxDB.inboxCaptures().allSatisfy { $0.id != capture.id })
+                switch destination {
+                case .task:
+                    let converted = try inboxDB.tasks().first { $0.id == capture.id }!
+                    precondition(converted.title == "Call plumber" && converted.taskNote == longText && converted.owner == .husband && converted.isFlexibleTask && !converted.isNotification)
+                case .note:
+                    let converted = try inboxDB.note(id: capture.id)!
+                    precondition(converted.title == "Call plumber" && converted.body == longText)
+                case .grocery:
+                    let converted = try inboxDB.groceries().first { $0.id == capture.id }!
+                    precondition(converted.name == longText && !converted.checked)
+                case .waiting:
+                    let converted = try inboxDB.waitingRecords().first { $0.id == capture.id }!
+                    precondition(converted.title == "Call plumber")
+                    require(try inboxDB.waitingUpdates(for: capture.id).first?.text == longText)
+                }
+                do { try inboxDB.convertInboxCapture(capture, text: "Duplicate", to: .note); preconditionFailure("Converted capture twice") } catch {}
+                do { try inboxDB.saveInboxCapture(capture); preconditionFailure("Resurrected processed capture") } catch {}
+            }
+            let failing = InboxCapture(text: "Keep this text")
+            try inboxDB.saveInboxCapture(failing)
+            try inboxDB.saveNote(HouseNote(id: failing.id, title: "Deleted", body: "", deletedAt: Date()))
+            do { try inboxDB.convertInboxCapture(failing, text: "Edited text", to: .note); preconditionFailure("Converted into deleted note") } catch {}
+            require(try inboxDB.inboxCaptures().first { $0.id == failing.id } == failing)
+            let lateFailure = InboxCapture(text: "Call office\nKeep this detail")
+            try inboxDB.saveInboxCapture(lateFailure)
+            let otherRecord = WaitingRecord(title: "Other record")
+            try inboxDB.saveWaitingRecord(otherRecord)
+            try inboxDB.saveWaitingUpdate(WaitingUpdate(id: lateFailure.id, recordID: otherRecord.id, text: "Removed update", deletedAt: Date()))
+            do { try inboxDB.convertInboxCapture(lateFailure, text: lateFailure.text, to: .waiting); preconditionFailure("Conversion should roll back") } catch {}
+            require(try inboxDB.waitingRecords().allSatisfy { $0.id != lateFailure.id })
+            require(try inboxDB.inboxCaptures().first { $0.id == lateFailure.id } == lateFailure)
+            var removedFailure = lateFailure; removedFailure.deletedAt = Date()
+            try inboxDB.saveInboxCapture(removedFailure)
+            let edited = InboxCapture(id: failing.id, text: "Changed", createdAt: failing.createdAt)
+            try inboxDB.saveInboxCapture(edited)
+            do { try inboxDB.convertInboxCapture(failing, text: "Stale", to: .grocery); preconditionFailure("Converted stale capture") } catch {}
+            require(try inboxDB.groceries().allSatisfy { $0.id != failing.id })
+            do { try inboxDB.saveInboxCapture(InboxCapture(text: "  \n")); preconditionFailure("Saved empty capture") } catch {}
+            do { try inboxDB.convertInboxCapture(edited, text: " ", to: .task); preconditionFailure("Converted empty text") } catch {}
+            var deletedCapture = edited; deletedCapture.deletedAt = Date()
+            try inboxDB.saveInboxCapture(deletedCapture)
+            do { try inboxDB.saveInboxCapture(edited); preconditionFailure("Resurrected deleted capture") } catch {}
+            let pending = InboxCapture(text: "Sort tomorrow")
+            try inboxDB.saveInboxCapture(pending)
+            let inboxReopened = CloudStore(directory: inboxDirectory, cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
+            require(try inboxReopened.inboxCaptures() == [pending])
+            let exported = try JSONDecoder().decode(CloudStore.Backup.self, from: inboxDB.exportBackup())
+            precondition(exported.entries.contains { $0.key == "inbox.capture." + pending.id.uuidString })
+            let nextMealDays = HouseholdReview.nextMealWeek(from: followDay, calendar: followCalendar)
+            precondition(nextMealDays.count == 7 && followCalendar.component(.weekday, from: nextMealDays[0]) == 7)
+            precondition(followCalendar.component(.day, from: nextMealDays[0]) == 9 && followCalendar.component(.day, from: nextMealDays[6]) == 15)
+            let end = HouseholdReview.end(from: followDay, calendar: followCalendar)
+            precondition(followCalendar.component(.hour, from: end) == 0 && followCalendar.component(.day, from: end) == 10)
+            let saturday = followCalendar.date(from: DateComponents(year: 2030, month: 12, day: 28))!
+            let yearWeek = HouseholdReview.nextMealWeek(from: saturday, calendar: followCalendar)
+            precondition(followCalendar.component(.year, from: yearWeek[0]) == 2031 && followCalendar.component(.day, from: yearWeek[0]) == 4)
+            let quietDate = followCalendar.date(byAdding: .day, value: -7, to: followDay)!
+            var quiet = WaitingRecord(title: "Quiet", createdAt: quietDate)
+            precondition(HouseholdReview.needsAttention(quiet, updates: [], at: followDay, calendar: followCalendar))
+            let recent = WaitingUpdate(recordID: quiet.id, text: "Update", date: followDay)
+            precondition(!HouseholdReview.needsAttention(quiet, updates: [recent], at: followDay, calendar: followCalendar))
+            quiet.followUpDate = followCalendar.date(byAdding: .day, value: 1, to: followDay)
+            precondition(!HouseholdReview.needsAttention(quiet, updates: [], at: followDay, calendar: followCalendar))
+            quiet.followUpDate = followDay
+            precondition(HouseholdReview.needsAttention(quiet, updates: [recent], at: followDay, calendar: followCalendar))
+            quiet.resolvedAt = followDay
+            precondition(!HouseholdReview.needsAttention(quiet, updates: [], at: followDay, calendar: followCalendar))
+            print("Inbox/review checks passed: all destinations, text preservation, assignment, duplicate/stale/empty/deleted protection, failed conversion preservation, durable reopen, backup inclusion, DST and year boundaries, quiet and scheduled follow-ups.")
+        }
+
+        var follow = WaitingRecord(title: "Refund", followUpDate: followDay)
+        precondition(follow.needsFollowUp(at: followDay, calendar: followCalendar))
+        precondition(!follow.needsFollowUp(at: followCalendar.date(byAdding: .day, value: -1, to: followDay)!, calendar: followCalendar))
+        precondition(follow.needsFollowUp(at: followCalendar.date(byAdding: .hour, value: 24, to: followDay)!, calendar: followCalendar))
+        try db.saveWaitingRecord(follow)
+        require(try db.waitingRecords().first(where: { $0.id == follow.id })?.followUpDate == followDay)
+        follow.resolvedAt = Date()
+        precondition(!follow.needsFollowUp(at: followDay, calendar: followCalendar))
+        follow.resolvedAt = nil; follow.deletedAt = Date()
+        precondition(!follow.needsFollowUp(at: followDay, calendar: followCalendar))
+        try db.saveWaitingRecord(follow)
+        let legacyFollowUp = Data("{\"title\":\"Legacy\",\"id\":\"\(UUID().uuidString)\",\"createdAt\":0}".utf8)
+        require(try JSONDecoder().decode(WaitingRecord.self, from: legacyFollowUp).followUpDate == nil)
+        let template = HouseholdChecklist(title: "Packing", items: [ChecklistItem(title: "Passport"), ChecklistItem(title: "Charger")])
+        try db.saveChecklist(template)
+        let copy = template.start()
+        let secondCopy = template.start()
+        precondition(copy.id != secondCopy.id && copy.items[0].id != template.items[0].id && copy.items[0].id != secondCopy.items[0].id)
+        try db.saveChecklist(copy)
+        try db.setChecklistItem(copy.items[0].id, completed: true, checklistID: copy.id)
+        let storedCopy = try db.checklists().first { $0.id == copy.id }!
+        precondition(storedCopy.items[0].completed && !storedCopy.isComplete)
+        require(try db.checklists().first { $0.id == template.id } == template)
+        try db.setChecklistItem(copy.items[1].id, completed: true, checklistID: copy.id)
+        require(try db.checklists().first { $0.id == copy.id }!.isComplete)
+        try db.setChecklistItem(copy.items[0].id, completed: false, checklistID: copy.id)
+        require(try db.checklists().first { $0.id == copy.id }!.isComplete == false)
+        try db.setChecklistItem(copy.items[0].id, completed: true, checklistID: copy.id)
+        var editedTemplate = template
+        editedTemplate.title = "Updated packing"
+        editedTemplate.items = [ChecklistItem(title: "New item")]
+        try db.saveChecklist(editedTemplate)
+        require(try db.checklists().first { $0.id == copy.id }!.items.map(\.title) == ["Passport", "Charger"])
+        var removedTemplate = editedTemplate; removedTemplate.deletedAt = Date()
+        try db.saveChecklist(removedTemplate)
+        require(try db.checklists().contains { $0.id == copy.id })
+        do { try db.saveChecklist(template); preconditionFailure("Deleted template resurrected") } catch {}
+
+        print("Follow-up/checklist checks passed: due-day and DST boundaries, resolved/deleted exclusions, legacy decoding, independent copies, progress undo, template edits, deletion and stale-save protection.")
         var charge = MoneyEntry(person: "Friend", title: "Groceries", day: "2026-05-09", cents: 2430)
         let repayment = MoneyEntry(person: "Friend", title: "Repayment", day: "2026-05-10", cents: -1000)
         try db.saveMoneyEntry(charge)
         try db.saveMoneyEntry(repayment)
         let moneyReload = CloudStore(directory: base, cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
+        require(try moneyReload.checklists().first { $0.id == copy.id }!.isComplete)
+        require(try moneyReload.checklists().allSatisfy { $0.id != template.id })
         let savedMoney = try moneyReload.moneyEntries()
         precondition(savedMoney.count == 2 && MoneyEntry.balance(savedMoney) == 1430)
         charge.cents = 2530

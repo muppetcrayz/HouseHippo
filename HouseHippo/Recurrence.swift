@@ -4,7 +4,13 @@ extension Reminder {
     var canMoveToTomorrow: Bool { !isNotification && !completed && deletedAt == nil }
     mutating func moveToTomorrow(at now: Date = Date(), calendar: Calendar = .current) {
         guard canMoveToTomorrow,
-              let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return }
+              var tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return }
+        if list.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("Work") == .orderedSame {
+            while [1, 7].contains(calendar.component(.weekday, from: tomorrow)) {
+                guard let next = calendar.date(byAdding: .day, value: 1, to: tomorrow) else { return }
+                tomorrow = next
+            }
+        }
         let time = calendar.dateComponents([.hour, .minute, .second], from: date)
         deferredUntil = isAllDay || isFlexibleTask ? tomorrow : calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: time.second ?? 0, of: tomorrow)
     }

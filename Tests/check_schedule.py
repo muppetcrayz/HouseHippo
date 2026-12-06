@@ -382,6 +382,31 @@ for frequency: Reminder.Frequency in [.once, .anytime, .flexible, .daily] {
     moved.moveToTomorrow(at: monday)
     precondition(moved.deferredUntil == oldOverride)
 }
+// Work delays skip Saturday and Sunday, including across the fall DST change.
+for list in ["Work", " work "] {
+    for (day, expectedDay) in [(1, 4), (2, 4), (3, 4), (4, 5)] {
+        for frequency: Reminder.Frequency in [.once, .daily, .anytime, .flexible] {
+            for allDay in [true, false] {
+                var work = Reminder(title: "Work delay", message: "", date: due(2030, 11, day, 14), frequency: frequency)
+                work.list = list
+                work.allDay = allDay
+                let original = work
+                work.moveToTomorrow(at: due(2030, 11, day), calendar: calendar)
+                let expected = due(2030, 11, expectedDay, work.isAllDay || work.isFlexibleTask ? 0 : 14)
+                precondition(work.deferredUntil == expected)
+                precondition(work.date == original.date && work.frequency == original.frequency && work.history.isEmpty)
+                work = try JSONDecoder().decode(Reminder.self, from: JSONEncoder().encode(work))
+                precondition(work.deferredUntil == expected)
+                work.moveBackToToday(at: due(2030, 11, day), calendar: calendar)
+                precondition(calendar.isDate(work.deferredUntil!, inSameDayAs: original.date))
+            }
+        }
+    }
+}
+var homeFriday = Reminder(title: "Home", message: "", date: due(2030, 11, 1), frequency: .once)
+homeFriday.moveToTomorrow(at: due(2030, 11, 1), calendar: calendar)
+precondition(homeFriday.deferredUntil == due(2030, 11, 2))
+print("Work delay checks passed: Friday/weekend to Monday, weekday delays, DST, due times, flexible/all-day tasks, persistence, restore and other lists unchanged.")
 var dstTask = Reminder(title: "DST", message: "", date: due(2030, 11, 2), frequency: .daily)
 dstTask.moveToTomorrow(at: due(2030, 11, 2))
 precondition(dstTask.deferredUntil == due(2030, 11, 3))

@@ -386,3 +386,127 @@ private enum AppleNotesReader {
     }
 }
 #endif
+
+struct QuickCaptureCard: View {
+    @State private var text = ""
+    @State private var saved = false
+    @State private var issue: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Quick capture", systemImage: "tray.and.arrow.down").font(.headline)
+            HippoField("What's on your mind?", text: $text, prompt: "A task, idea, grocery item…", multiline: true)
+            HStack {
+                Button("Save to inbox", systemImage: "plus") {
+                    let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !value.isEmpty else { return }
+                    do { try CloudStore.shared.saveInboxCapture(InboxCapture(text: value)); text = ""; saved = true }
+                    catch { issue = error.localizedDescription }
+                }.buttonStyle(.borderedProminent)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if saved { Label("Saved to inbox", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary) }
+            }
+        }.padding(16).hippoCard()
+        .onChange(of: text) { _, value in if !value.isEmpty { saved = false } }
+        .alert("Could not capture item", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+            Button("OK") { issue = nil }
+        } message: { Text(issue ?? "") }
+    }
+}
+
+struct InboxView: View {
+    @ObservedObject private var cloud = CloudStore.shared
+    @State private var captures: [InboxCapture] = []
+    @State private var editing: InboxCapture?
+    @State private var deleting: InboxCapture?
+    @State private var search = ""
+    @State private var issue: String?
+    private var visible: [InboxCapture] { captures.filter { search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) } }
+    var body: some View {
+        HippoCanvas {
+            HippoPageHeader(title: "Inbox", summary: Text("\(captures.count) to sort · shared household inbox")) { EmptyView() }
+            QuickCaptureCard()
+            if captures.isEmpty { HippoEmptyState(title: "Nothing to sort", icon: "tray", message: "Capture a thought now and decide where it belongs later.") }
+            else if visible.isEmpty { Text("No matching captures.").foregroundStyle(.secondary) }
+            ForEach(visible) { capture in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(capture.text).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                    Text(capture.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Button("Sort or edit", systemImage: "arrow.right.circle") { editing = capture }
+                        Spacer()
+                        Button("Delete", role: .destructive) { deleting = capture }
+                    }
+                }.padding(16).hippoCard()
+            }
+        }.hippoCanvasPage("Inbox")
+        .searchable(text: $search, prompt: "Search captures")
+        .task { reload() }
+        .onChange(of: cloud.revision) { _, _ in reload() }
+        .sheet(item: $editing) { InboxCaptureEditor(capture: $0).frame(minWidth: 340, minHeight: 450) }
+        .confirmationDialog("Delete this capture?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                guard var current = captures.first(where: { $0.id == deleting?.id }) else { return }
+                current.deletedAt = Date()
+                do { try cloud.saveInboxCapture(current); reload() } catch { issue = error.localizedDescription }
+                deleting = nil
+            }
+        }
+        .alert("Inbox", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+            Button("OK") { issue = nil }
+        } message: { Text(issue ?? "") }
+    }
+    private func reload() {
+        do { captures = try cloud.inboxCaptures() } catch { issue = error.localizedDescription }
+    }
+}
+
+private struct InboxCaptureEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let capture: InboxCapture
+    @State private var text: String
+    @State private var destination = InboxCapture.Destination.task
+    @State private var owner = Reminder.devicePerson
+    @State private var issue: String?
+    init(capture: InboxCapture) {
+        self.capture = capture
+        _text = State(initialValue: capture.text)
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                HippoTextArea(label: "Capture", text: $text, height: 180)
+                Picker("Move to", selection: $destination) {
+                    ForEach(InboxCapture.Destination.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                if destination == .task {
+                    Picker("For", selection: $owner) {
+                        ForEach(Reminder.Owner.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                    }
+                    Text("Creates a flexible task without a due date. The first line is its title; longer text is kept in task notes.").font(.caption).foregroundStyle(.secondary)
+                }
+                if destination == .grocery { Text("Creates one grocery item containing this text. Categories are suggested automatically.").font(.caption).foregroundStyle(.secondary) }
+                if destination == .waiting { Text("Uses the first line as the record title and keeps longer text as its first update.").font(.caption).foregroundStyle(.secondary) }
+                Button("Move to \(destination.rawValue)") {
+                    do {
+                        try CloudStore.shared.convertInboxCapture(capture, text: text, to: destination, owner: owner)
+                        dismiss()
+                    } catch { issue = error.localizedDescription }
+                }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }.hippoForm().navigationTitle("Sort Capture")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save in inbox") {
+                        var updated = capture
+                        updated.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        do { try CloudStore.shared.saveInboxCapture(updated); dismiss() }
+                        catch { issue = error.localizedDescription }
+                    }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .alert("Could not save capture", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+                Button("OK") { issue = nil }
+            } message: { Text(issue ?? "") }
+        }
+    }
+}

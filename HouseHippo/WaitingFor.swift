@@ -97,6 +97,10 @@ struct WaitingForView: View {
         let history = updates[record.id] ?? []
         return VStack(alignment: .leading, spacing: 4) {
             Text(record.title + (record.resolvedAt == nil ? "" : " · Resolved")).font(.headline).foregroundStyle(.primary).multilineTextAlignment(.leading)
+            if let date = record.followUpDate, record.resolvedAt == nil {
+                Text("Follow up " + date.formatted(date: .abbreviated, time: .omitted))
+                    .font(.caption).foregroundStyle(record.needsFollowUp() ? Color.orange : Color.secondary)
+            }
             Text(history.first?.text ?? "No updates yet").font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Text(latest(record).formatted(.relative(presentation: .named)) + " · " + (history.count == 1 ? "1 update" : "\(history.count) updates"))
                 .font(.caption).foregroundStyle(.secondary).padding(.top, 2)
@@ -118,11 +122,15 @@ struct WaitingForView: View {
 private struct WaitingRecordCreator: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
+    @State private var followUpEnabled = false
+    @State private var followUpDate = Date()
     @State private var issue: String?
     var body: some View {
         NavigationStack {
             Form {
                 HippoField("Waiting for", text: $title, prompt: "e.g. A call back from Doug", autofocus: true)
+                Toggle("Schedule a follow-up", isOn: $followUpEnabled)
+                if followUpEnabled { DatePicker("Follow up on", selection: $followUpDate, displayedComponents: .date) }
             }.hippoForm()
             .navigationTitle("Add Waiting For Record")
             .toolbar {
@@ -139,12 +147,12 @@ private struct WaitingRecordCreator: View {
     private func save() {
         let value = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
-        do { try CloudStore.shared.saveWaitingRecord(WaitingRecord(title: value)); dismiss() }
+        do { try CloudStore.shared.saveWaitingRecord(WaitingRecord(title: value, followUpDate: followUpEnabled ? Calendar.current.startOfDay(for: followUpDate) : nil)); dismiss() }
         catch { issue = error.localizedDescription }
     }
 }
 
-private struct WaitingRecordView: View {
+struct WaitingRecordView: View {
     @ObservedObject private var cloud = CloudStore.shared
     @Environment(\.dismiss) private var dismiss
     @State var record: WaitingRecord
@@ -202,6 +210,12 @@ private struct WaitingRecordView: View {
                 Spacer(minLength: 0)
                 if embedded { optionsMenu }
             }
+            Toggle("Schedule a follow-up", isOn: Binding(get: { record.followUpDate != nil }, set: { enabled in
+                saveFollowUp(enabled ? Calendar.current.startOfDay(for: Date()) : nil)
+            }))
+            if let date = record.followUpDate {
+                DatePicker("Follow up on", selection: Binding(get: { date }, set: { saveFollowUp(Calendar.current.startOfDay(for: $0)) }), displayedComponents: .date)
+            }
             HStack(alignment: .bottom, spacing: 10) {
                 HippoField("Add an update", text: $draft, prompt: "What happened?").focused($composing).onSubmit(addUpdate)
                 Button("Add", action: addUpdate).buttonStyle(.borderedProminent).frame(minHeight: 48)
@@ -249,6 +263,12 @@ private struct WaitingRecordView: View {
         #if os(macOS)
         .menuStyle(.borderlessButton).fixedSize()
         #endif
+    }
+    private func saveFollowUp(_ date: Date?) {
+        var changed = record
+        changed.followUpDate = date
+        do { try cloud.saveWaitingRecord(changed); record = changed }
+        catch { issue = error.localizedDescription }
     }
     private func addUpdate() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -676,6 +696,7 @@ struct LifeHubView: View {
     @State private var borrowed: [BorrowedItem] = []
     @State private var markers: [LastTimeEntry] = []
     @State private var payments: [PaymentDue] = []
+    private var checklistCount: Int { (try? cloud.checklists().filter { !$0.isTemplate && !$0.isComplete }.count) ?? 0 }
     @State private var noteCount = 0
     @State private var collections = 0
     @State private var records = 0
@@ -692,6 +713,15 @@ struct LifeHubView: View {
                     NavigationLink { WaitingForView() } label: {
                         tile("Waiting For", value: waiting.count, icon: "clock", color: .teal,
                              caption: waiting.isEmpty ? "Nothing open" : "\(waiting.count) open")
+                    }
+                    NavigationLink { InboxView() } label: {
+                        tile("Inbox", value: (try? cloud.inboxCaptures().count) ?? 0, icon: "tray", color: .orange, caption: "Capture now, sort later")
+                    }
+                    NavigationLink { HouseholdReviewView() } label: {
+                        tile("Weekly Review", value: nil, icon: "calendar.badge.checkmark", color: .indigo, caption: "Plan the week together")
+                    }
+                    NavigationLink { ChecklistsView() } label: {
+                        tile("Checklists", value: checklistCount, icon: "list.bullet.clipboard", color: .teal, caption: "Templates & active lists")
                     }
                     NavigationLink { BorrowingLendingView() } label: {
                         tile("Borrowing & Lending", value: out.count, icon: "arrow.left.arrow.right", color: .orange,
@@ -749,10 +779,10 @@ struct LifeHubView: View {
         4
         #endif
     }
-    private func tile(_ title: String, value: Int, icon: String, color: Color, caption: String) -> some View {
+    private func tile(_ title: String, value: Int?, icon: String, color: Color, caption: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: icon).foregroundStyle(color).frame(height: 22)
-            Text(value, format: .number).font(.system(.title, design: .rounded).bold()).monospacedDigit().foregroundStyle(.primary)
+            if let value { Text(value, format: .number).font(.system(.title, design: .rounded).bold()).monospacedDigit().foregroundStyle(.primary) }
             Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
             Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
@@ -1655,5 +1685,131 @@ private struct DebtEditor: View {
             changed.updateBalance(cents, note: note, paidOff: paidOff || (changed.isPaidOff && cents == 0))
         }
         do { try CloudStore.shared.saveDebt(changed); dismiss() } catch { issue = error.localizedDescription }
+    }
+}
+
+struct ChecklistsView: View {
+    @ObservedObject private var cloud = CloudStore.shared
+    @State private var lists: [HouseholdChecklist] = []
+    @State private var draft: HouseholdChecklist?
+    @State private var showCompleted = false
+    @State private var issue: String?
+    private var templates: [HouseholdChecklist] { lists.filter(\.isTemplate) }
+    private var instances: [HouseholdChecklist] { lists.filter { !$0.isTemplate && (showCompleted || !$0.isComplete) } }
+    var body: some View {
+        HippoCanvas {
+            HippoPageHeader(title: "Checklists", summary: Text("Reusable templates and independent checklists")) {
+                Toggle("Show completed", isOn: $showCompleted)
+            }
+            if lists.isEmpty {
+                HippoEmptyState(title: "Make a reusable checklist", icon: "list.bullet.clipboard", message: "Create a template for packing, cleaning, or hosting, then start a fresh copy whenever you need it.")
+            }
+            Text("Templates").font(.title2.bold())
+            ForEach(templates) { template in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(template.title).font(.headline)
+                    Text("\(template.items.count) items").foregroundStyle(.secondary)
+                    HStack {
+                        Button("Start checklist", systemImage: "play.fill") { perform { try cloud.saveChecklist(template.start()) } }
+                            .buttonStyle(.borderedProminent)
+                        Button("Edit") { draft = template }
+                        deleteButton(template)
+                    }
+                }.padding(16).hippoCard()
+            }
+            Text("Checklists").font(.title2.bold())
+            if instances.isEmpty { Text("No active checklists. Start one from a template.").foregroundStyle(.secondary) }
+            ForEach(instances) { list in
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text(list.title).font(.headline)
+                        Spacer()
+                        deleteButton(list)
+                    }
+                    Text("\(list.items.filter(\.completed).count) of \(list.items.count) complete · Started \(list.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                    ForEach(list.items) { item in
+                        Toggle(item.title, isOn: Binding(get: { item.completed }, set: { value in
+                            perform { try cloud.setChecklistItem(item.id, completed: value, checklistID: list.id) }
+                        }))
+                    }
+                }.padding(16).hippoCard()
+            }
+        }
+        .hippoCanvasPage("Checklists")
+        .toolbar { ToolbarItem(placement: .primaryAction) {
+            Button("Add template", systemImage: "plus") { draft = HouseholdChecklist(title: "", items: []) }
+        } }
+        .task { reload() }
+        .onChange(of: cloud.revision) { _, _ in reload() }
+        .sheet(item: $draft) { ChecklistTemplateEditor(checklist: $0).frame(minWidth: 340, minHeight: 420) }
+        .alert("Checklists", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+            Button("OK") { issue = nil }
+        } message: { Text(issue ?? "") }
+    }
+    private func deleteButton(_ list: HouseholdChecklist) -> some View {
+        ChecklistDeleteButton(list: list) { perform {
+            guard var current = try cloud.checklists().first(where: { $0.id == list.id }) else { return }
+            current.deletedAt = Date()
+            try cloud.saveChecklist(current)
+        } }
+    }
+    private func perform(_ operation: () throws -> Void) {
+        do { try operation(); reload() } catch { issue = error.localizedDescription }
+    }
+    private func reload() {
+        do { lists = try cloud.checklists() } catch { issue = error.localizedDescription }
+    }
+}
+
+private struct ChecklistDeleteButton: View {
+    let list: HouseholdChecklist
+    let delete: () -> Void
+    @State private var confirming = false
+    var body: some View {
+        Button("Delete", role: .destructive) { confirming = true }
+            .confirmationDialog("Delete \(list.title)?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Delete", role: .destructive, action: delete)
+            } message: { Text(list.isTemplate ? "Checklists already started from this template will be kept." : "This checklist and its progress will be removed.") }
+    }
+}
+
+private struct ChecklistTemplateEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var checklist: HouseholdChecklist
+    @State private var itemsText = ""
+    @State private var issue: String?
+    private var titles: [String] {
+        itemsText.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                HippoField("Template name", text: $checklist.title, prompt: "e.g. Weekend packing", autofocus: true)
+                Section("Items — one per line") {
+                    TextEditor(text: $itemsText).frame(minHeight: 180)
+                        .accessibilityLabel("Checklist items, one per line")
+                }
+                Text("Starting a checklist creates a fresh copy. Editing this template leaves existing checklists unchanged.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }.hippoForm()
+            .navigationTitle("Checklist Template")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        var saved = checklist
+                        saved.title = saved.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        saved.items = titles.map { ChecklistItem(title: $0) }
+                        do { try CloudStore.shared.saveChecklist(saved); dismiss() }
+                        catch { issue = error.localizedDescription }
+                    }.disabled(checklist.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || titles.isEmpty)
+                }
+            }
+            .onAppear { itemsText = checklist.items.map(\.title).joined(separator: "\n") }
+            .alert("Could not save template", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+                Button("OK") { issue = nil }
+            } message: { Text(issue ?? "") }
+        }
     }
 }

@@ -572,3 +572,120 @@ final class RandomNoteListTests: XCTestCase {
         XCTAssertNil(note.randomItems)
     }
 }
+
+final class HouseholdSearchTests: XCTestCase {
+    private let now = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 12))!
+
+    private func task(_ title: String, note: String? = nil, completed: Bool = false) -> Reminder {
+        var task = Reminder(title: title, message: "", date: now, frequency: .anytime)
+        task.kind = .task
+        task.taskNote = note
+        task.completed = completed
+        return task
+    }
+
+    private func titles(_ query: String, _ source: HouseholdSearch.Source) -> [String] {
+        HouseholdSearch.search(query, in: HouseholdSearch.items(from: source, now: now)).map(\.item.title)
+    }
+
+    func testEveryWordMustMatchIgnoringCaseAndAccents() {
+        var source = HouseholdSearch.Source()
+        source.tasks = [task("Call plumber about sink"), task("Clean sink")]
+        source.notes = [HouseNote(title: "Café list", body: "Crème brûlée\nLatte")]
+        XCTAssertEqual(titles("SINK plumber", source), ["Call plumber about sink"])
+        XCTAssertEqual(titles("cafe", source), ["Café list"])
+        XCTAssertEqual(titles("creme", source), ["Café list"])
+        XCTAssertEqual(titles("sink garage", source), [])
+        XCTAssertEqual(titles("   ", source), [])
+    }
+
+    func testTitleMatchesRankAboveDetailMatchesAndFinishedRecordsRankLast() {
+        var source = HouseholdSearch.Source()
+        source.tasks = [task("Pay invoice", note: "filter replacement"), task("Filter", completed: true), task("Replace furnace filter"), task("Filter")]
+        let results = HouseholdSearch.search("filter", in: HouseholdSearch.items(from: source, now: now))
+        XCTAssertEqual(results.map(\.item.title), ["Filter", "Replace furnace filter", "Filter", "Pay invoice"])
+        XCTAssertNil(results[0].item.status)
+        XCTAssertEqual(results[2].item.status, "Done")
+        XCTAssertEqual(results[3].snippet, "filter replacement")
+    }
+
+    func testDetailSnippetsShowTheMatchingLineAndShortenLongLines() {
+        XCTAssertEqual(HouseholdSearch.snippetLine(for: "ladder", in: ["First line", "  Borrowed the ladder  "]), "Borrowed the ladder")
+        let long = String(repeating: "a ", count: 60) + "ladder" + String(repeating: " b", count: 60)
+        let snippet = try? XCTUnwrap(HouseholdSearch.snippetLine(for: "ladder", in: [long], limit: 50))
+        XCTAssertEqual(snippet?.hasPrefix("…"), true)
+        XCTAssertEqual(snippet?.hasSuffix("…"), true)
+        XCTAssertEqual(snippet?.contains("ladder"), true)
+        XCTAssertNil(HouseholdSearch.snippetLine(for: "ladder", in: ["nothing here"]))
+    }
+
+    func testRecordsFromEveryAreaAreSearchableAndOpenTheirPage() throws {
+        var source = HouseholdSearch.Source()
+        let record = WaitingRecord(title: "Insurance claim")
+        source.waitingRecords = [record]
+        source.waitingUpdates = [WaitingUpdate(recordID: record.id, text: "Adjuster visit booked"),
+                                 WaitingUpdate(recordID: record.id, text: "Deleted adjuster note", deletedAt: now)]
+        let collection = InventoryCollection(name: "Wine", fields: ["Name", "Region"])
+        source.inventoryCollections = [collection]
+        source.inventoryRecords = [InventoryRecord(collectionID: collection.id, values: ["Rioja Reserva", "Spain"]),
+                                   InventoryRecord(collectionID: UUID(), values: ["Orphan", "Spain"])]
+        source.borrowed = [BorrowedItem(person: "Alex", item: "Ladder", direction: .lending, returnedAt: now)]
+        source.money = [MoneyEntry(person: "Jordan", title: "Concert tickets", day: "2026-11-02", cents: 4500)]
+        source.bills = [PaymentDue(title: "Tuition", cents: 120000, day: "2026-12-15", notes: "Spring semester")]
+        source.recurringBills = [RecurringBill(title: "Water", cents: 4000, day: "2026-11-20")]
+        source.checklists = [HouseholdChecklist(title: "Packing", items: [ChecklistItem(title: "Passport")])]
+        source.groceries = [GroceryItem(name: "Oat milk", checked: true)]
+        source.dinners = [(date: now, text: "Tacos"), (date: now.addingTimeInterval(-7 * 86_400), text: "Fish tacos"), (date: now, text: "  ")]
+        source.lastTime = [LastTimeEntry(title: "Flipped mattress", date: now)]
+        source.inbox = [InboxCapture(text: "Ask about gutter cleaning\nbefore winter")]
+        var debt = Debt(title: "Car loan")
+        debt.updateBalance(500_000, note: "Refinanced with credit union")
+        source.debts = [debt]
+
+        let items = HouseholdSearch.items(from: source, now: now)
+        func first(_ query: String) throws -> HouseholdSearch.Result { try XCTUnwrap(HouseholdSearch.search(query, in: items).first, query) }
+
+        let adjuster = HouseholdSearch.search("adjuster", in: items)
+        XCTAssertEqual(adjuster.count, 1)
+        XCTAssertEqual(adjuster.first?.item.target, .waiting(record.id))
+        XCTAssertEqual(adjuster.first?.snippet, "Adjuster visit booked")
+
+        XCTAssertEqual(HouseholdSearch.search("spain", in: items).map(\.item.title), ["Rioja Reserva"])
+        XCTAssertEqual(try first("rioja").item.target, .inventory(collection.id))
+        XCTAssertEqual(try first("rioja").item.subtitle, "Wine")
+        XCTAssertEqual(try first("wine").item.title, "Wine")
+        XCTAssertEqual(try first("ladder alex").item.status, "Returned")
+        XCTAssertEqual(try first("jordan").item.target, .finances)
+        XCTAssertEqual(try first("semester").item.title, "Tuition")
+        XCTAssertEqual(try first("water").item.target, .budget)
+        XCTAssertEqual(try first("passport").item.target, .checklists)
+        XCTAssertEqual(try first("oat").item.status, "Checked off")
+        XCTAssertEqual(try first("mattress").item.target, .lastTime)
+        XCTAssertEqual(try first("gutter").item.title, "Ask about gutter cleaning")
+        XCTAssertEqual(try first("winter").snippet, "before winter")
+        XCTAssertEqual(try first("credit union").item.title, "Car loan")
+
+        let tacos = HouseholdSearch.search("tacos", in: items)
+        XCTAssertEqual(tacos.map(\.item.title), ["Tacos", "Fish tacos"])
+        XCTAssertEqual(tacos.last?.item.status, "Past")
+        XCTAssertEqual(Set(tacos.map(\.item.id)).count, 2)
+    }
+
+    func testSectionsFollowTheirBestResult() {
+        var source = HouseholdSearch.Source()
+        source.tasks = [task("Garage sale prep")]
+        source.notes = [HouseNote(title: "Garage", body: "")]
+        let sections = HouseholdSearch.sections(HouseholdSearch.search("garage", in: HouseholdSearch.items(from: source, now: now)))
+        XCTAssertEqual(sections.map(\.kind), [.note, .task])
+    }
+
+    func testHiddenAndDeletedRecordsAreNotIndexed() {
+        var source = HouseholdSearch.Source()
+        var deleted = task("Deleted chore"); deleted.deletedAt = now
+        source.tasks = [deleted]
+        source.notes = [HouseNote(title: "Archived chore", body: "", archived: true)]
+        source.waitingRecords = [WaitingRecord(title: "Removed chore", deletedAt: now)]
+        source.inbox = [InboxCapture(text: "Processed chore", processedAt: now)]
+        XCTAssertEqual(titles("chore", source), [])
+    }
+}

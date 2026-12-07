@@ -388,6 +388,33 @@ import CryptoKit
             return try JSONDecoder().decode(type, from: data)
         }
     }
+    /// Every live Waiting For update, across records, for household search.
+    func allWaitingUpdates() throws -> [WaitingUpdate] {
+        try waitingValues(WaitingUpdate.self, prefix: "waiting.update.").filter { $0.deletedAt == nil }
+    }
+    /// Every live inventory record, across collections, for household search.
+    func allInventoryRecords() throws -> [InventoryRecord] {
+        try waitingValues(InventoryRecord.self, prefix: "inventory.record.").filter { $0.deletedAt == nil }
+    }
+    /// Every planned dinner with text, keyed by the calendar day in its storage key.
+    func plannedDinners(calendar: Calendar = .current) throws -> [(date: Date, text: String)] {
+        let prefix = "househippo.dinnerDate."
+        var latest: [String: NSManagedObject] = [:]
+        for row in try entries(prefix: prefix) {
+            guard let key = row.value(forKey: "key") as? String else { continue }
+            if let old = latest[key], (old.value(forKey: "modifiedAt") as? Date ?? .distantPast) >= (row.value(forKey: "modifiedAt") as? Date ?? .distantPast) { continue }
+            latest[key] = row
+        }
+        return latest.compactMap { key, row in
+            let parts = key.dropFirst(prefix.count).split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3,
+                  let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
+                  let data = row.value(forKey: "data") as? Data,
+                  let text = String(data: data, encoding: .utf8),
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return (date, text)
+        }.sorted { $0.date < $1.date }
+    }
     func inboxCaptures() throws -> [InboxCapture] {
         try waitingValues(InboxCapture.self, prefix: "inbox.capture.").filter(\.isPending)
             .sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt < $1.createdAt }

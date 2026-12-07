@@ -1295,6 +1295,16 @@ struct HouseHippoHome: View {
                     HStack(spacing: 10) {
                         Image(systemName: "pawprint.fill").font(.title2).foregroundStyle(.teal)
                         Text("HouseHippo").font(.title3.bold())
+                        Spacer(minLength: 0)
+                        // A header button keeps the sidebar list short enough for small windows.
+                        Button { selectedTab = 16 } label: {
+                            Image(systemName: "magnifyingglass").font(.title3)
+                                .foregroundStyle(selectedTab == 16 ? Color.teal : Color.secondary)
+                        }
+                        .buttonStyle(.borderless)
+                        .keyboardShortcut("f", modifiers: [.command, .shift])
+                        .help("Search the household (Shift-Command-F)")
+                        .accessibilityLabel("Search household")
                     }.padding(18)
                     List(selection: Binding<Int?>(get: { selectedTab }, set: { if let value = $0 { selectedTab = value } })) {
                         Label("Dashboard", systemImage: "house").tag(2)
@@ -1317,6 +1327,7 @@ struct HouseHippoHome: View {
             } detail: {
                 switch selectedTab {
                 case 1: TaskList(scope: $taskScope, completedTasksRequest: completedTasksRequest, mode: .tasks)
+                case 16: NavigationStack { HouseholdSearchView() }
                 case 6: NavigationStack { WaitingForView() }
                 case 13: NavigationStack { ChecklistsView() }
                 case 14: NavigationStack { InboxView() }
@@ -1337,6 +1348,7 @@ struct HouseHippoHome: View {
             TaskList(scope: $taskScope, completedTasksRequest: completedTasksRequest, mode: .tasks).tabItem { Label("Tasks", systemImage: "checklist") }.tag(1)
             HomeDashboard(navigate: { selectedTab = $0 }).tabItem { Label("Dashboard", systemImage: "house") }.tag(2)
             MealsView().tabItem { Label("Meals", systemImage: "fork.knife") }.tag(5)
+            NavigationStack { HouseholdSearchView() }.tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(16)
             NavigationStack { WaitingForView() }.tabItem { Label("Waiting For", systemImage: "clock") }.tag(6)
             NavigationStack { ChecklistsView() }.tabItem { Label("Checklists", systemImage: "list.bullet.clipboard") }.tag(13)
             NavigationStack { InboxView() }.tabItem { Label("Inbox", systemImage: "tray") }.tag(14)

@@ -222,4 +222,29 @@ import CoreData
             XCTAssertEqual(saved.taskNote, "Task instructions")
         }
     }
+
+    func testSearchSourcesReadAcrossRecordsAndDinnerDays() throws {
+        try withStore { cloud, _, _ in
+            let calendar = Calendar(identifier: .gregorian)
+            let first = WaitingRecord(title: "Roof quote"), second = WaitingRecord(title: "Passport renewal")
+            try cloud.saveWaitingRecord(first); try cloud.saveWaitingRecord(second)
+            try cloud.saveWaitingUpdate(WaitingUpdate(recordID: first.id, text: "Called roofer"))
+            try cloud.saveWaitingUpdate(WaitingUpdate(recordID: second.id, text: "Mailed form"))
+            XCTAssertEqual(Set(try cloud.allWaitingUpdates().map(\.text)), ["Called roofer", "Mailed form"])
+
+            let wine = InventoryCollection(name: "Wine", fields: ["Name"]), tools = InventoryCollection(name: "Tools", fields: ["Name"])
+            try cloud.createInventory(wine, rows: [["Rioja"]])
+            try cloud.createInventory(tools, rows: [["Drill"], ["Saw"]])
+            XCTAssertEqual(Set(try cloud.allInventoryRecords().flatMap(\.values)), ["Rioja", "Drill", "Saw"])
+
+            let monday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 7)))
+            let tuesday = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: monday))
+            try cloud.put(Data("Tacos".utf8), key: MealWeek.storageKey(for: tuesday, calendar: calendar))
+            try cloud.put(Data("Soup".utf8), key: MealWeek.storageKey(for: monday, calendar: calendar))
+            try cloud.put(Data("".utf8), key: MealWeek.storageKey(for: tuesday.addingTimeInterval(86_400), calendar: calendar))
+            let dinners = try cloud.plannedDinners(calendar: calendar)
+            XCTAssertEqual(dinners.map(\.text), ["Soup", "Tacos"])
+            XCTAssertEqual(dinners.map(\.date), [monday, tuesday])
+        }
+    }
 }

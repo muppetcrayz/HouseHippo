@@ -13,6 +13,7 @@ A native SwiftUI app for household tasks, meal planning, and groceries on iOS 17
 - Inventory collections with independent fields, CSV import, search, and editable records.
 - Notes containing only a flat, plain bullet or numbered list support random picks without replacement within each picker session. After every entry has been drawn, choose Start over to begin another round. Picking keeps every item; change the list by editing and saving the whole note.
 - Weekly dinner planning and a categorized grocery checklist.
+- Household search across tasks, notes, Life Management, finances, inventory, groceries, and dinners.
 - iCloud syncing and household sharing.
 - Tasks are filed in Apple Reminders lists, so HouseHippo needs Reminders access on each device to create or edit tasks. Optional two-way syncing with Apple Reminders runs through one configured Mac. Flexible tasks stay in HouseHippo.
 
@@ -58,7 +59,7 @@ Leave the name blank for the usual HouseHippo behavior. Shortcuts must exist on 
 
 Export a table from Numbers as CSV, then open **Inventory → Import CSV**. The first row must contain unique, nonempty column headings. Review the collection name, fields, and first record, then import. Each import creates a separate collection; it does not merge into an existing one. Comma, semicolon, and tab separators, quoted multiline values, UTF-8, and BOM-marked UTF-16 files are supported. Values remain text so catalog numbers and leading zeros stay intact. Short rows receive empty trailing fields; invalid quoting or excess values cause an error before anything is saved.
 
-Open a collection to search all its fields, add records, or edit existing ones. You can also create an empty collection by entering field names, one per line. Waiting For, Borrowing & Lending, Last Time, and Inventory have separate navigation entries. On iPhone and iPad each appears directly in **More**, along with Budget, Finances, Notes, Checklists, Inbox, and Weekly Review. The bottom bar contains Notifications, Tasks, Dashboard, Meals, and More.
+Open a collection to search all its fields, add records, or edit existing ones. You can also create an empty collection by entering field names, one per line. Waiting For, Borrowing & Lending, Last Time, and Inventory have separate navigation entries. On iPhone and iPad each appears directly in **More**, along with Search, Budget, Finances, Notes, Checklists, Inbox, and Weekly Review. The bottom bar contains Notifications, Tasks, Dashboard, Meals, and More.
 
 All Life Management records belong to the shared household, including inventory collections and their imported records. Last Time markers can be labeled Shared, Sage, or Dan. Shared markers appear in both personal filters; labels filter the view and do not restrict household access. Older markers default to Shared.
 
@@ -107,6 +108,14 @@ Recurring bills are scoped to **November 1, 2026 through October 31, 2027** (the
 
 
 Calendar file reading and parsing run on a cancellable background task, with a progress indicator and a 25 MB file limit. Large previews show 50 bills/messages per page. Saving uses a private Core Data context, checks calendar identities again, commits the selected bills in one transaction, and refreshes the UI once. Recurrence lookup jumps to the requested month for unlimited series and caches displayed pay-period occurrences instead of recalculating on every form update. Finance sheets use grouped, scrollable forms with explicit Mac sizes; input placeholders stay inside the fields, and sheet buttons remain visible while scrolling.
+
+## Search
+
+On the Mac, click the magnifying glass beside the HouseHippo name at the top of the sidebar, or press Shift-Command-F. On iPhone and iPad, open **Search** in **More**. One field searches tasks and notifications (including task notes), notebook notes, Waiting For records and their updates, checklists and templates, inbox captures, groceries, planned dinners, Last Time markers, borrowed and lent items, money owed, debts and their balance notes, one-off and recurring bills, and inventory collections and records. Searching ignores case and accents, and every word you type must appear somewhere in the record, so `roof quote` finds a Waiting For record titled "Roof" with an update mentioning a quote.
+
+Results are grouped by type, with title matches first. Completed, resolved, returned, paid, paid-off, inactive, checked-off, and past records stay searchable but rank below active ones and carry a status label. When the match is in longer text, such as a note body or a Waiting For update, the matching line is shown under the title. Use the **Show** menu to see one type, or **Show all** to expand a section. Selecting a task, note, inbox capture, or grocery opens its editor; Waiting For records and inventory collections open directly; other records open their page. Search reads the household store on this device and updates as records change. It uses the same household data as each page, so labels such as Sage or Dan are searchable text, not privacy filters.
+
+Validation: `python3 Tests/run_all.py --layer native` covers matching, ranking, snippets, and the store readers.
 
 ## Notes
 

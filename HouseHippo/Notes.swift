@@ -170,7 +170,7 @@ struct NotesHome: View {
     }
 }
 
-private struct NoteEditor: View {
+struct NoteEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var note: HouseNote
     @State private var markdown: String
@@ -460,7 +460,7 @@ struct InboxView: View {
     }
 }
 
-private struct InboxCaptureEditor: View {
+struct InboxCaptureEditor: View {
     @Environment(\.dismiss) private var dismiss
     let capture: InboxCapture
     @State private var text: String

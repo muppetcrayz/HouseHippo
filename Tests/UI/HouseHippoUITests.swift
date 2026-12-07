@@ -106,6 +106,26 @@ final class HouseHippoUITests: XCTestCase {
         XCTAssertFalse(recordButton("Cancelled record").exists)
     }
 
+    func testHouseholdSearchFindsAndOpensWaitingRecord() {
+        navigate("Waiting For")
+        app.buttons["Add record"].click()
+        fill("Waiting for", with: "UI test gutter estimate")
+        app.buttons["Save"].firstMatch.click()
+        XCTAssertTrue(recordButton("UI test gutter estimate").waitForExistence(timeout: 5))
+        app.buttons["Search household"].click()
+        XCTAssertTrue(app.staticTexts["Search the whole household"].waitForExistence(timeout: 5))
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeText("gutter ESTIMATE")
+        let result = recordButton("UI test gutter estimate")
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["1 match"].exists)
+        result.click()
+        XCTAssertTrue(app.buttons["Record options"].firstMatch.waitForExistence(timeout: 5) || app.staticTexts["UI test gutter estimate"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+
     func testNotebookNotePersistsAfterRelaunch() {
         navigate("Notes")
         app.buttons["New note"].click()

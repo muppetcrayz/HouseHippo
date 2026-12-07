@@ -156,7 +156,7 @@ private struct InventoryNewCollectionEditor: View {
     }
 }
 
-private struct InventoryCollectionView: View {
+struct InventoryCollectionView: View {
     @ObservedObject private var cloud = CloudStore.shared
     @Environment(\.dismiss) private var dismiss
     #if os(iOS)

@@ -123,6 +123,7 @@ import Combine
         guard !ids.isEmpty, let day = window(at: now, calendar: calendar) else { return }
         items = reader.items(in: day, calendarIDs: ids).filter {
             ids.contains($0.calendarID) && !$0.canceled && $0.start < day.end && $0.end > day.start
+                && $0.title.trimmingCharacters(in: .whitespacesAndNewlines).localizedCaseInsensitiveCompare("Buffer time") != .orderedSame
                 && $0.title.range(of: "travel time", options: .caseInsensitive) == nil
                 && $0.title.range(of: "travel back", options: .caseInsensitive) == nil
         }.sorted {
@@ -173,6 +174,9 @@ struct DashboardCalendar: View {
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in calendar.refresh(at: Date()) }
         .sheet(isPresented: $showingSettings) { DashboardCalendarSettings(calendar: calendar) }
     }
+    private func eventDay(_ item: DashboardCalendarStore.Item) -> Date {
+        Calendar.current.startOfDay(for: max(item.start, calendar.window(at: now)?.start ?? now))
+    }
     private func weeklyDateLabel(_ item: DashboardCalendarStore.Item) -> String {
         let dateStyle = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
         if item.allDay {
@@ -199,7 +203,12 @@ struct DashboardCalendar: View {
             } else if items.isEmpty {
                 Text(upcoming ? "No events in the coming week." : "No events today.").font(.callout).foregroundStyle(.secondary)
             } else {
-                ForEach(items) { item in
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if upcoming, index == 0 || eventDay(item) != eventDay(items[index - 1]) {
+                        if index > 0 { Divider().padding(.vertical, 4) }
+                        Text(eventDay(item).formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                            .font(.subheadline.bold()).padding(.top, index == 0 ? 0 : 4)
+                    }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.title).font(.callout.weight(.medium))
                         if upcoming {
@@ -211,7 +220,7 @@ struct DashboardCalendar: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
-                    if item.id != items.last?.id { Divider() }
+                    if !upcoming && item.id != items.last?.id { Divider() }
                 }
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(16)

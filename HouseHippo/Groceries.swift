@@ -116,6 +116,8 @@ struct GroceryEditor: View {
                     Text("Automatic (\(GroceryCategory.suggest(for: item.name).rawValue))").tag(Optional<GroceryCategory>.none)
                     ForEach(GroceryCategory.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
                 }
+                Text("Your saved category choice is remembered for future items with the same name. Choose Automatic to reset it.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Checked off", isOn: $item.checked)
             }.hippoForm().navigationTitle("Grocery Item")
             .toolbar {

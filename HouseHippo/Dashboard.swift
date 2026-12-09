@@ -282,9 +282,14 @@ struct HouseholdReviewView: View {
     @State private var recurring: [ReviewBill] = []
     @State private var waiting: [WaitingRecord] = []
     @State private var borrowed: [BorrowedItem] = []
-    @State private var mealGaps: [Date] = []
+    @State private var meals: [ReviewMeal] = []
     @State private var issue: String?
     @State private var editingTask: Reminder?
+    private struct ReviewMeal: Identifiable {
+        let date: Date
+        let plan: String
+        var id: Date { date }
+    }
     private struct ReviewBill: Identifiable {
         let bill: RecurringBill
         let date: Date
@@ -343,13 +348,12 @@ struct HouseholdReviewView: View {
                     }.buttonStyle(.plain)
                 }
             }
-            reviewSection("Meals · next 7 days", icon: "fork.knife", count: mealGaps.count) {
+            reviewSection("Meals · next 7 days", icon: "fork.knife", count: meals.count) {
                 let week = HouseholdReview.upcomingMealDays(from: now)
                 Text("\(week[0].formatted(date: .abbreviated, time: .omitted)) – \(week[6].formatted(date: .abbreviated, time: .omitted)) · Starting tomorrow")
                     .font(.caption).foregroundStyle(.secondary)
-                if mealGaps.isEmpty { clear("Dinner is planned for every day.") }
-                ForEach(mealGaps, id: \.self) { date in
-                    reviewRow(date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()), detail: "Dinner not planned")
+                ForEach(meals) { meal in
+                    reviewRow(meal.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()), detail: meal.plan.isEmpty ? "Dinner not planned" : meal.plan)
                 }
                 NavigationLink { MealsPage(initialWeek: week[0]) } label: { Label("Plan meals", systemImage: "arrow.right") }
             }
@@ -395,12 +399,12 @@ struct HouseholdReviewView: View {
                 if HouseholdReview.needsAttention(record, updates: try cloud.waitingUpdates(for: record.id), at: now) { loadedWaiting.append(record) }
             }
             let loadedBorrowed = try cloud.borrowedItems().filter { $0.returnedAt == nil }
-            let loadedGaps = try HouseholdReview.upcomingMealDays(from: now).filter { date in
+            let loadedMeals = try HouseholdReview.upcomingMealDays(from: now).map { date in
                 let text = try cloud.read(MealWeek.storageKey(for: date)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
-                return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                return ReviewMeal(date: date, plan: text.trimmingCharacters(in: .whitespacesAndNewlines))
             }
             payments = loadedPayments; recurring = loadedRecurring; waiting = loadedWaiting
-            borrowed = loadedBorrowed; mealGaps = loadedGaps; issue = nil
+            borrowed = loadedBorrowed; meals = loadedMeals; issue = nil
         } catch { issue = "Could not refresh the review. " + error.localizedDescription }
     }
 }

@@ -771,13 +771,38 @@ import CryptoKit
             return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
         }
     }
+    private func groceryCategoryKey(for name: String) -> String {
+        "groceryCategory." + GroceryCategory.normalizedName(name)
+    }
     func saveGrocery(_ item: GroceryItem) throws {
         let key = "grocery." + item.id.uuidString
-        if let data = try read(key), try JSONDecoder().decode(GroceryItem.self, from: data).deletedAt != nil {
+        let previous = try read(key).map { try JSONDecoder().decode(GroceryItem.self, from: $0) }
+        if previous?.deletedAt != nil {
             throw NSError(domain: "HouseHippo", code: 4, userInfo: [NSLocalizedDescriptionKey: "This grocery item was deleted. Add a new item to put it back on the list."])
         }
+        var saved = item
+        let preferenceKey = groceryCategoryKey(for: item.name)
+        let learnsCategory = item.deletedAt == nil && (
+            previous?.categoryOverride != item.categoryOverride ||
+            (previous != nil && previous?.name != item.name && item.categoryOverride != nil))
+        if previous == nil, saved.categoryOverride == nil, let data = try read(preferenceKey) {
+            saved.categoryOverride = try JSONDecoder().decode(GroceryCategory?.self, from: data)
+        }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        try put(encoder.encode(item), key: key)
+        // Keep the category preference and item in the same transaction.
+        let ownsBatch = !migrating
+        if ownsBatch { try beginBatch() }
+        defer { if ownsBatch { endBatch() } }
+        do {
+            try put(encoder.encode(saved), key: key)
+            if learnsCategory {
+                try put(encoder.encode(item.categoryOverride), key: preferenceKey)
+            }
+            if ownsBatch { try context.save(); revision += 1 }
+        } catch {
+            if ownsBatch { context.rollback() }
+            throw error
+        }
     }
     func deleteGrocery(_ item: GroceryItem) throws {
         if let data = try read("grocery." + item.id.uuidString), try JSONDecoder().decode(GroceryItem.self, from: data).deletedAt != nil { return }

@@ -89,6 +89,27 @@ import CoreData
         }
     }
 
+    func testGroceryCategoryMemorySurvivesClearingAndReopen() throws {
+        try withStore { store, directory, defaults in
+            var item = GroceryItem(name: "Special greens")
+            try store.saveGrocery(item)
+            item.categoryOverride = .produce
+            try store.saveGrocery(item)
+            item.checked = true
+            try store.saveGrocery(item)
+            try store.clearCheckedGroceries()
+            let reopened = CloudStore(directory: directory, cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
+            let next = GroceryItem(name: "  SPECIAL   GREENS  ")
+            try reopened.saveGrocery(next)
+            var loaded = try XCTUnwrap(reopened.groceries().first)
+            XCTAssertEqual(loaded.category, .produce)
+            loaded.categoryOverride = nil
+            try reopened.saveGrocery(loaded)
+            try reopened.saveGrocery(GroceryItem(name: "special greens"))
+            XCTAssertTrue(try reopened.groceries().allSatisfy { $0.category == .other })
+        }
+    }
+
     func testGroceryEditsPersistAcrossReopen() throws {
         try withStore { store, directory, defaults in
             var item = GroceryItem(name: "Milk")

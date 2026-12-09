@@ -4,13 +4,36 @@ import EventKit
 final class GroceryModelTests: XCTestCase {
     func testCategorySuggestionsAndPhrasePrecedence() {
         let cases: [(String, GroceryCategory)] = [
-            ("2 lb APPLES", .produce), ("bell-peppers", .produce),
+            ("arugula", .produce), ("2 lb APPLES", .produce), ("bell-peppers", .produce),
             ("peanut butter", .pantry), ("chicken broth", .pantry),
             ("frozen chicken", .frozen), ("ice cream", .frozen),
             ("dog food", .household), ("dish soap", .household),
             ("milk", .dairy), ("salmon", .meat), ("bagels", .bakery),
             ("coffee", .drinks), ("mystery item", .other), ("", .other),
             ("hamster toy", .other), ("eggplant", .produce)
+        ]
+        for (name, expected) in cases {
+            XCTAssertEqual(GroceryCategory.suggest(for: name), expected, name)
+        }
+    }
+
+    func testExpandedGroceryKeywordsAndAmbiguousProducts() {
+        let cases: [(String, GroceryCategory)] = [
+            ("romaine", .produce), ("2 mangoes", .produce), ("shallots", .produce),
+            ("Brussels sprouts", .produce), ("jalapeños", .produce), ("fresh mint", .produce),
+            ("green beans", .produce), ("orange peppers", .produce), ("fresh dates", .produce),
+            ("canned green beans", .pantry), ("frozen green beans", .frozen),
+            ("coconut milk", .pantry), ("cream of mushroom soup", .pantry),
+            ("fish sauce", .pantry), ("chicken stock", .pantry), ("avocado oil", .pantry),
+            ("bread crumbs", .pantry), ("almonds", .pantry), ("quinoa", .pantry),
+            ("mozzarella", .dairy), ("buttermilk", .dairy), ("feta", .dairy),
+            ("scallops", .meat), ("ground chuck", .meat), ("salami", .meat),
+            ("naan", .bakery), ("baguette", .bakery), ("tortilla", .bakery),
+            ("coconut water", .drinks), ("orange juice", .drinks), ("cider", .drinks),
+            ("sorbet", .frozen), ("frozen blueberries", .frozen),
+            ("shaving cream", .household), ("freezer bags", .household),
+            ("dog treats", .household), ("tissues", .household),
+            ("sage", .produce), ("sausage", .meat), ("unknown product", .other)
         ]
         for (name, expected) in cases {
             XCTAssertEqual(GroceryCategory.suggest(for: name), expected, name)

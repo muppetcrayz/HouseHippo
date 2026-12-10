@@ -206,6 +206,7 @@ struct NoteEditor: View {
                         .accessibilityLabel("Markdown note")
                 }
             }.padding().navigationTitle("Note")
+            .hippoKeyboardDismissal()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) { Button("Delete", systemImage: "trash", role: .destructive) { deleting = true } }

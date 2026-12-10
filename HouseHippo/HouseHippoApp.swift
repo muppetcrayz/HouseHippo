@@ -99,7 +99,8 @@ struct Reminder: Identifiable, Codable, Equatable {
         }
     }
     mutating func applyHouseholdListRules(personalOwner: Owner = .me) {
-        guard !isNotification, listRulesVersion != 1, let role = listRole else { return }
+        guard HouseholdConfiguration.cached(in: HouseHippoRuntime.defaults).applyLegacyListRules,
+              !isNotification, listRulesVersion != 1, let role = listRole else { return }
         switch role {
         case .recurringPersonal:
             list = "Personal"
@@ -144,8 +145,8 @@ struct Reminder: Identifiable, Codable, Equatable {
         return true
     }
     var isAllDay: Bool {
-        // Sage and Dan never schedule tasks at midnight; older imports may explicitly mark it timed.
-        if !isNotification && Calendar.current.component(.hour, from: date) == 0 && Calendar.current.component(.minute, from: date) == 0 { return true }
+        // Preserve older households’ midnight-as-all-day convention when enabled.
+        if HouseholdConfiguration.cached(in: HouseHippoRuntime.defaults).midnightTasksAreAllDay && !isNotification && Calendar.current.component(.hour, from: date) == 0 && Calendar.current.component(.minute, from: date) == 0 { return true }
         return allDay ?? false
     }
     static func shouldImport(completed: Bool, hasRecurrence: Bool) -> Bool { !completed || hasRecurrence }
@@ -182,7 +183,8 @@ struct Reminder: Identifiable, Codable, Equatable {
         // Keep stored values stable for existing tasks and dashboard preferences.
         case me = "Me", husband = "Husband", shared = "Shared"
         var displayName: String {
-            switch self { case .me: return "Sage"; case .husband: return "Dan"; case .shared: return "Shared" }
+            let settings = HouseholdConfiguration.cached(in: HouseHippoRuntime.defaults)
+            switch self { case .me: return settings.ownerName; case .husband: return settings.partnerName; case .shared: return "Shared" }
         }
     }
     var dueMonth: Date {
@@ -518,6 +520,61 @@ struct MoneyEntry: Identifiable, Codable, Equatable {
     }
 }
 
+/// Shared household choices. Member identity remains stable when display names change.
+struct HouseholdConfiguration: Codable, Equatable {
+    static let key = "household.configuration.v1"
+    static let cacheKey = "househippo.configuration.cache"
+    var ownerName = "Household owner"
+    var partnerName = "Partner"
+    var ownerHourlyRate = ""
+    var partnerHourlyRate = ""
+    var ownerTakeHomePercent = "100"
+    var partnerTakeHomePercent = "100"
+    var defaultInvestmentCents = 0
+    var budgetStartDay: String
+    var budgetEndDay: String // Exclusive.
+    var midnightTasksAreAllDay = false
+    var applyLegacyListRules = false
+    var workList = ""
+    var nonWorkingWeekdays = [1, 7]
+
+    init(today: Date = Date(), calendar: Calendar = Calendar(identifier: .gregorian)) {
+        let year = calendar.component(.year, from: today)
+        budgetStartDay = String(format: "%04d-01-01", year)
+        budgetEndDay = String(format: "%04d-01-01", year + 1)
+    }
+    static var legacy: Self {
+        var value = Self()
+        value.ownerName = "Sage"; value.partnerName = "Dan"
+        value.ownerHourlyRate = "50.98"; value.partnerHourlyRate = "46.88"
+        value.ownerTakeHomePercent = "82.402603"; value.partnerTakeHomePercent = "89.574445"
+        value.defaultInvestmentCents = 2500
+        value.budgetStartDay = "2026-11-01"; value.budgetEndDay = "2027-11-01"
+        value.midnightTasksAreAllDay = true; value.applyLegacyListRules = true
+        value.workList = "Work"
+        return value
+    }
+    static func cached(in defaults: UserDefaults) -> Self {
+        defaults.data(forKey: cacheKey).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? Self.legacy
+    }
+    var budgetStart: Date { MoneyEntry(person: "", title: "", day: budgetStartDay, cents: 0).date }
+    var budgetEnd: Date { MoneyEntry(person: "", title: "", day: budgetEndDay, cents: 0).date }
+    var isValid: Bool {
+        let names = [ownerName, partnerName].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return names.allSatisfy { !$0.isEmpty } && names[0].localizedCaseInsensitiveCompare(names[1]) != .orderedSame
+            && defaultInvestmentCents >= 0 && budgetStart < budgetEnd
+            && MoneyEntry.dayString(budgetStart) == budgetStartDay && MoneyEntry.dayString(budgetEnd) == budgetEndDay
+            && [ownerHourlyRate, partnerHourlyRate].allSatisfy { $0.isEmpty || BudgetPaycheck.number($0, maximum: 1_000_000, places: 2) != nil }
+            && [ownerTakeHomePercent, partnerTakeHomePercent].allSatisfy { BudgetPaycheck.number($0, maximum: 100) != nil }
+            && nonWorkingWeekdays.allSatisfy { (1...7).contains($0) } && Set(nonWorkingWeekdays).count < 7
+    }
+    func estimatedPaycheck(partner: Bool) -> BudgetPaycheck {
+        BudgetPaycheck(name: partner ? partnerName : ownerName, useActualAmount: false,
+                      hourlyRate: partner ? partnerHourlyRate : ownerHourlyRate,
+                      takeHomePercent: partner ? partnerTakeHomePercent : ownerTakeHomePercent)
+    }
+}
+
 struct Debt: Identifiable, Codable, Equatable {
     struct BalanceUpdate: Identifiable, Codable, Equatable {
         var id = UUID()
@@ -538,6 +595,7 @@ struct Debt: Identifiable, Codable, Equatable {
 }
 
 struct PaymentDue: Identifiable, Codable, Equatable {
+    var recurringBillID: UUID?
     var id = UUID()
     var title: String
     var cents: Int
@@ -546,6 +604,12 @@ struct PaymentDue: Identifiable, Codable, Equatable {
     var paidAt: Date?
     var deletedAt: Date?
     var date: Date { MoneyEntry(person: "", title: "", day: day, cents: 0).date }
+    func isBudgeted(before end: Date) -> Bool {
+        deletedAt == nil && paidAt == nil && date < end
+    }
+    func isCarriedRecurringBill(inPeriodStarting start: Date) -> Bool {
+        recurringBillID != nil && deletedAt == nil && paidAt == nil && date < start
+    }
     enum DueGroup: String, CaseIterable {
         case overdue = "Overdue", today = "Due today", soon = "Next 7 days", later = "Later", paid = "Paid"
     }
@@ -564,6 +628,7 @@ struct RecurringBill: Identifiable, Codable, Equatable, Sendable {
     var cents: Int
     var day: String
     var yearly = false
+    var monthEnd: Bool?
     var interval = 1
     var count: Int?
     var until: String?
@@ -578,6 +643,7 @@ struct RecurringBill: Identifiable, Codable, Equatable, Sendable {
         let limit = until.map { MoneyEntry(person: "", title: "", day: $0, cents: 0).date }
         if let limit, limit < start { return [] }
         let targetDay = calendar.component(.day, from: anchor)
+        let usesMonthEnd = !yearly && (monthEnd ?? (targetDay == calendar.range(of: .day, in: .month, for: anchor)!.count))
         let firstMonth = calendar.dateInterval(of: .month, for: anchor)!.start
         let months = max(0, calendar.dateComponents([.month], from: firstMonth, to: end).month ?? 0)
         let step = max(1, interval) * (yearly ? 12 : 1)
@@ -588,8 +654,9 @@ struct RecurringBill: Identifiable, Codable, Equatable, Sendable {
         var dates: [Date] = []; var occurrence = 0
         for offset in stride(from: firstOffset, through: months, by: step) {
             guard let month = calendar.date(byAdding: .month, value: offset, to: firstMonth),
-                  let range = calendar.range(of: .day, in: .month, for: month), range.contains(targetDay),
-                  let candidate = calendar.date(byAdding: .day, value: targetDay - 1, to: month) else { continue }
+                  let range = calendar.range(of: .day, in: .month, for: month),
+                  usesMonthEnd || range.contains(targetDay),
+                  let candidate = calendar.date(byAdding: .day, value: (usesMonthEnd ? range.count : targetDay) - 1, to: month) else { continue }
             occurrence += 1
             if let count, occurrence > count { break }
             if let limit, candidate > limit { break }
@@ -604,17 +671,21 @@ struct RecurringBill: Identifiable, Codable, Equatable, Sendable {
     var isActiveInBudgetYear: Bool {
         !occurrences(from: Self.budgetYearStart, to: Self.budgetYearEnd).isEmpty
     }
-    static func periodStart(containing date: Date, anchor: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date {
+    func isActive(in settings: HouseholdConfiguration) -> Bool {
+        !occurrences(from: settings.budgetStart, to: settings.budgetEnd).isEmpty
+    }
+    static func periodStart(containing date: Date, anchor: Date, intervalDays: Int = 14, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date {
         let first = calendar.startOfDay(for: anchor)
         let days = calendar.dateComponents([.day], from: first, to: calendar.startOfDay(for: date)).day ?? 0
-        return calendar.date(byAdding: .day, value: Int(floor(Double(days) / 14)) * 14, to: first)!
+        let length = max(1, intervalDays)
+        return calendar.date(byAdding: .day, value: Int(floor(Double(days) / Double(length))) * length, to: first)!
     }
 }
 
 /// A deliberately bounded importer: unsupported rules are reported rather than approximated.
 enum BillCalendarImport {
     struct Preview: Sendable { var bills: [RecurringBill]; var warnings: [String]; var inactiveCount = 0 }
-    static func load(_ url: URL) async throws -> Preview {
+    static func load(_ url: URL, configuration: HouseholdConfiguration = .legacy) async throws -> Preview {
         let worker = Task.detached(priority: .userInitiated) {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -623,11 +694,11 @@ enum BillCalendarImport {
                 throw NSError(domain: "HouseHippo.Bills", code: 2, userInfo: [NSLocalizedDescriptionKey: "This calendar is too large. Export just the bills calendar (up to 25 MB)."])
             }
             try Task.checkCancellation()
-            return try parse(String(contentsOf: url, encoding: .utf8))
+            return try parse(String(contentsOf: url, encoding: .utf8), configuration: configuration)
         }
         return try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
     }
-    static func parse(_ text: String) throws -> Preview {
+    static func parse(_ text: String, configuration: HouseholdConfiguration = .legacy) throws -> Preview {
         func invalid(_ text: String) -> NSError { NSError(domain: "HouseHippo.Bills", code: 1, userInfo: [NSLocalizedDescriptionKey: text]) }
         guard text.contains("BEGIN:VCALENDAR"), text.contains("END:VCALENDAR") else { throw invalid("Choose an exported .ics calendar file.") }
         var lines: [String] = []
@@ -691,7 +762,7 @@ enum BillCalendarImport {
                 let ns = (title + "\n" + bill.notes) as NSString
                 let matches = regex.matches(in: ns as String, range: NSRange(location: 0, length: ns.length))
                 if matches.count == 1 { bill.cents = MoneyEntry.amount(ns.substring(with: matches[0].range(at: 1)).replacingOccurrences(of: ",", with: "")) ?? 0 }
-                if bill.isActiveInBudgetYear { bills.append(bill) } else { inactiveCount += 1 }
+                if bill.isActive(in: configuration) { bills.append(bill) } else { inactiveCount += 1 }
             } catch { warnings.append("\(title): \(error.localizedDescription)") }
         }
         return Preview(bills: bills, warnings: warnings, inactiveCount: inactiveCount)
@@ -729,9 +800,10 @@ struct BudgetPaycheck: Identifiable, Codable, Equatable {
         NSDecimalRound(&rounded, &cents, 0, .plain)
         return NSDecimalNumber(decimal: rounded).intValue
     }
-    static func estimate(for person: String) -> BudgetPaycheck {
-        // Editable starting assumptions from the supplied Numbers paycheck calculator.
-        BudgetPaycheck(name: person, useActualAmount: false, hourlyRate: person == "Dan" ? "46.88" : "50.98", takeHomePercent: person == "Dan" ? "89.574445" : "82.402603")
+    static func estimate(for person: String, configuration: HouseholdConfiguration = .legacy) -> BudgetPaycheck {
+        if person == configuration.ownerName { return configuration.estimatedPaycheck(partner: false) }
+        if person == configuration.partnerName { return configuration.estimatedPaycheck(partner: true) }
+        return BudgetPaycheck(name: person, useActualAmount: false)
     }
 }
 
@@ -742,7 +814,8 @@ struct PayPeriodBudget: Identifiable, Codable, Equatable {
     var additionalDebtCents = 0
     var investmentCents = 2500
     var savingsCents = 0
-    var carryoverCents = 0
+    var overdraftCents: Int? // Positive amount owed from the previous period.
+    var carryoverCents = 0 // Extra reserved for the next paycheck; retain the stored key.
     var includePriorCarryover = true
     var notes = ""
     var incomeCents: Int? {
@@ -754,7 +827,7 @@ struct PayPeriodBudget: Identifiable, Codable, Equatable {
         incomeCents.map { $0 + (includePriorCarryover ? priorCarryoverCents : 0) }
     }
     func freeSpendingCents(billsCents: Int, priorCarryoverCents: Int = 0) -> Int? {
-        totalIncomeCents(priorCarryoverCents: priorCarryoverCents).map { $0 - billsCents - additionalDebtCents - investmentCents - savingsCents - carryoverCents }
+        totalIncomeCents(priorCarryoverCents: priorCarryoverCents).map { $0 - billsCents - (overdraftCents ?? 0) - additionalDebtCents - investmentCents - savingsCents - carryoverCents }
     }
 }
 
@@ -1254,6 +1327,9 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Ob
             await BackgroundRefresh.run()
         }
         #endif
+        #if os(macOS)
+        Settings { AppSettingsView() }
+        #endif
     }
 }
 #endif
@@ -1284,6 +1360,8 @@ struct HouseHippoHome: View {
     @ObservedObject private var notificationDelegate = NotificationDelegate.shared
     @EnvironmentObject private var store: ReminderStore
     @AppStorage("househippo.person") private var person = Reminder.Owner.me.rawValue
+    @ObservedObject private var household = CloudStore.shared
+    @AppStorage(HouseholdConfiguration.cacheKey) private var householdSettingsCache = Data()
     @State private var selectedTab = 2
     @State private var taskScope = "Active"
     @State private var completedTasksRequest = 0
@@ -1359,10 +1437,12 @@ struct HouseHippoHome: View {
             NavigationStack { FinancesView() }.tabItem { Label("Finances", systemImage: "creditcard") }.tag(10)
             NavigationStack { RecurringBillsView() }.tabItem { Label("Budget", systemImage: "chart.pie") }.tag(12)
             NavigationStack { NotesHome() }.tabItem { Label("Notes", systemImage: "note.text") }.tag(11)
+            AppSettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(17)
         }
             #endif
         }
         .tint(.teal)
+        .onChange(of: household.revision) { _, _ in household.refreshHouseholdConfigurationCache() }
         .onChange(of: person) { _, _ in Task { await store.refresh() } }
         .alert("HouseHippo", isPresented: Binding(get: { store.error != nil || store.transferStatus != nil || notificationDelegate.openError != nil }, set: { if !$0 { store.error = nil; store.transferStatus = nil; notificationDelegate.openError = nil } })) {
             Button("OK") { store.error = nil; store.transferStatus = nil; notificationDelegate.openError = nil }
@@ -1449,6 +1529,7 @@ struct TaskList: View {
                     var item = Reminder(title: "", message: "", date: Date().addingTimeInterval(3600), frequency: .once)
                     item.kind = mode == .notifications ? .notification : .task
                     item.allDay = mode != .notifications
+                    if mode == .tasks { item.date = Calendar.current.startOfDay(for: Date()) }
                     if mode == .notifications { item.owner = Reminder.devicePerson }
                     if mode == .tasks, let owner = Reminder.Owner(rawValue: ownerFilter) { item.owner = owner }
                     editing = item
@@ -1602,7 +1683,7 @@ struct TaskList: View {
                 Button("Move back to today", systemImage: "arrow.uturn.backward") { Task { await store.moveBackToToday(task) } }
             }
             if task.canMoveToTomorrow && !completedScope {
-                Button(task.list.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("Work") == .orderedSame ? "Move to next weekday" : "Move to tomorrow", systemImage: "calendar.badge.clock") { Task { await store.moveToTomorrow(task) } }
+                Button("Move to tomorrow / next workday", systemImage: "calendar.badge.clock") { Task { await store.moveToTomorrow(task) } }
             }
             if !completedScope && task.nextRepeatDate() != nil {
                 Button("Move to next repeat", systemImage: "calendar.badge.arrow.right") { Task { await store.moveToNextRepeat(task) } }

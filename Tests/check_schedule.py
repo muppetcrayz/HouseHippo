@@ -521,6 +521,21 @@ do {
         calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute, second: second))!
     }
     let thursday = at(2030, 11, 7, 10)
+    // Saving a default all-day task must survive the reload migration in every legacy list.
+    for list in ["Home", "One-off Personal Tasks", "Errands", "One-off General Tasks", "Personal", "Chores"] {
+        for flexible in [false, true] {
+            var draft = Reminder(title: "New task", message: "", date: at(2030, 11, 7, 11), frequency: flexible ? .anytime : .once)
+            draft.kind = .task; draft.allDay = true; draft.list = list; draft.owner = .me
+            var saved = draft.preparedForEditorSave(original: nil)
+            saved.applyHouseholdListRules()
+            precondition(saved.isFlexibleTask == flexible && saved.owner == .me)
+            precondition(saved.list == list && saved.listRulesVersion == 1)
+            if !flexible {
+                precondition(saved.date == at(2030, 11, 7) && saved.isDueToday(at: thursday))
+            }
+        }
+    }
+
     // Saving an overdue weekly task without changing its date keeps it overdue.
     var weekly = Reminder(title: "Trash", message: "", date: at(2030, 11, 4), frequency: .weekly)
     weekly.kind = .task; weekly.allDay = true; weekly.selectedWeekdays = [2]

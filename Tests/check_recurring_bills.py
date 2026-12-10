@@ -57,7 +57,30 @@ checks = r'''
         bill.day = "2024-02-29"; bill.yearly = true
         precondition(bill.occurrences(from: date("2025-01-01"), to: date("2029-01-01")) == [date("2028-02-29")])
         bill.yearly = false; bill.day = "2026-01-31"; bill.count = 2
-        precondition(bill.occurrences(from: date("2026-01-01"), to: date("2026-05-01")) == [date("2026-01-31"), date("2026-03-31")])
+        precondition(bill.occurrences(from: date("2026-01-01"), to: date("2026-05-01")) == [date("2026-01-31"), date("2026-02-28")])
+        let monthEnd = RecurringBill(title: "Month end", cents: 5000, day: "2026-12-31")
+        precondition(monthEnd.occurrences(from: date("2026-12-01"), to: date("2027-04-01")) == [date("2026-12-31"), date("2027-01-31"), date("2027-02-28"), date("2027-03-31")])
+        let leapEnd = RecurringBill(title: "Leap end", cents: 5000, day: "2028-01-31")
+        precondition(leapEnd.occurrences(from: date("2028-02-01"), to: date("2028-03-01")) == [date("2028-02-29")])
+        var fixedDay = monthEnd; fixedDay.monthEnd = false
+        precondition(fixedDay.occurrences(from: date("2027-02-01"), to: date("2027-03-01")).isEmpty)
+        precondition(RecurringBill.periodStart(containing: date("2026-12-10"), anchor: anchor, intervalDays: 7) == date("2026-12-04"))
+        precondition(RecurringBill.periodStart(containing: date("2026-11-26"), anchor: anchor, intervalDays: 7) == date("2026-11-20"))
+        precondition(RecurringBill.periodStart(containing: date("2026-12-11"), anchor: anchor, intervalDays: 10) == date("2026-12-07"))
+        var unpaid = PaymentDue(title: "Overdue", cents: 10000, day: "2026-11-01")
+        precondition(unpaid.isBudgeted(before: date("2026-12-11")) && unpaid.isBudgeted(before: date("2027-01-01")))
+        unpaid.paidAt = Date(); precondition(!unpaid.isBudgeted(before: date("2027-01-01")))
+        unpaid.paidAt = nil; unpaid.deletedAt = Date(); precondition(!unpaid.isBudgeted(before: date("2027-01-01")))
+        let boundary = PaymentDue(title: "Next period", cents: 100, day: "2026-12-11")
+        precondition(!boundary.isBudgeted(before: date("2026-12-11")))
+        budget.paychecks = [BudgetPaycheck(name: "Income", actualAmount: "1000")]
+        budget.investmentCents = 0; budget.overdraftCents = 15000
+        precondition(budget.freeSpendingCents(billsCents: 20000) == 65000)
+        budget.carryoverCents = 5000
+        precondition(budget.freeSpendingCents(billsCents: 20000, priorCarryoverCents: 10000) == 70000)
+        let legacyData = try JSONSerialization.data(withJSONObject: ["startDay": "2026-11-27", "paychecks": [], "additionalDebtCents": 0, "investmentCents": 2500, "savingsCents": 0, "carryoverCents": 5000, "includePriorCarryover": true, "notes": ""])
+        let legacy = try JSONDecoder().decode(PayPeriodBudget.self, from: legacyData)
+        precondition(legacy.overdraftCents == nil && legacy.carryoverCents == 5000)
         var expired = RecurringBill(title: "Old", cents: 100, day: "2020-01-01")
         expired.until = "2026-10-31"
         precondition(!expired.isActiveInBudgetYear)

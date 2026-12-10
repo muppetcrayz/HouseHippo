@@ -22,6 +22,104 @@ import CoreData
         try body(store, directory, defaults)
     }
 
+    func testHouseholdSettingsPersistWithoutReassigningExistingContent() throws {
+        try withStore { cloud, directory, defaults in
+            let fresh = try cloud.householdConfiguration()
+            XCTAssertEqual(fresh.ownerName, "Household owner")
+            XCTAssertEqual(fresh.defaultInvestmentCents, 0)
+            XCTAssertFalse(fresh.applyLegacyListRules)
+            var task = Reminder(title: "Assigned", message: "", date: Date(), frequency: .once)
+            task.owner = .husband
+            try cloud.save(task)
+            var settings = fresh
+            settings.ownerName = "Alex"; settings.partnerName = "Sam"
+            settings.partnerHourlyRate = "25"; settings.partnerTakeHomePercent = "80"
+            settings.defaultInvestmentCents = 5000
+            settings.budgetStartDay = "2030-01-01"; settings.budgetEndDay = "2031-01-01"
+            try cloud.saveHouseholdConfiguration(settings)
+            let reopened = CloudStore(directory: directory, cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
+            XCTAssertEqual(try reopened.householdConfiguration(), settings)
+            XCTAssertEqual(try reopened.tasks().first?.owner, .husband)
+            XCTAssertEqual(try reopened.newPayPeriodBudget(startDay: "2030-01-04").investmentCents, 5000)
+            XCTAssertEqual(HouseholdConfiguration.cached(in: defaults).partnerName, "Sam")
+            var paycheck = settings.estimatedPaycheck(partner: true); paycheck.hours = "40"
+            XCTAssertEqual(paycheck.netAmount, 800)
+            var invalid = settings; invalid.nonWorkingWeekdays = Array(1...7)
+            XCTAssertThrowsError(try cloud.saveHouseholdConfiguration(invalid))
+            invalid = settings; invalid.partnerName = "Alex"
+            XCTAssertThrowsError(try cloud.saveHouseholdConfiguration(invalid))
+            invalid = settings; invalid.budgetStartDay = "not-a-date"
+            XCTAssertThrowsError(try cloud.saveHouseholdConfiguration(invalid))
+            XCTAssertEqual(try cloud.householdConfiguration(), settings)
+            let backup = try JSONDecoder().decode(CloudStore.Backup.self, from: cloud.exportBackup())
+            XCTAssertTrue(backup.entries.contains { $0.key == HouseholdConfiguration.key })
+        }
+    }
+
+    func testExistingHouseholdGetsLegacyConfigurationOnlyOnce() throws {
+        try withStore { cloud, directory, defaults in
+            // Simulate a pre-settings installation with existing task data.
+            let task = Reminder(title: "Existing", message: "", date: Date(), frequency: .once)
+            try cloud.save(task)
+            let context = cloud.container.viewContext
+            let request = NSFetchRequest<NSManagedObject>(entityName: "HHEntry")
+            request.predicate = NSPredicate(format: "key == %@ OR key == %@", HouseholdConfiguration.key, "payment.payday")
+            for row in try context.fetch(request) { context.delete(row) }
+            try context.save()
+            let migrated = CloudStore(directory: directory, cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
+            XCTAssertEqual(try migrated.householdConfiguration(), .legacy)
+            XCTAssertEqual(try migrated.paydayAnchor(), "2026-11-27")
+            var customized = try migrated.householdConfiguration(); customized.partnerName = "Custom partner"
+            try migrated.saveHouseholdConfiguration(customized)
+            let reopened = CloudStore(directory: directory, cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
+            XCTAssertEqual(try reopened.householdConfiguration().partnerName, "Custom partner")
+        }
+    }
+
+    func testMissedRecurringOccurrenceCarriesUntilPaidWithoutChangingSeries() throws {
+        try withStore { cloud, _, _ in
+            let bill = RecurringBill(title: "YouTube Premium", cents: 1399, day: "2026-12-05")
+            try cloud.saveRecurringBill(bill)
+            let due = bill.date
+            try cloud.setRecurringBillUnpaid(bill, on: due, unpaid: true)
+            try cloud.setRecurringBillUnpaid(bill, on: due, unpaid: true)
+            var payments = try cloud.paymentsDue()
+            XCTAssertEqual(payments.count, 1)
+            let next = MoneyEntry(person: "", title: "", day: "2026-12-11", cents: 0).date
+            let later = MoneyEntry(person: "", title: "", day: "2027-01-08", cents: 0).date
+            XCTAssertFalse(payments[0].isCarriedRecurringBill(inPeriodStarting: due))
+            XCTAssertTrue(payments[0].isCarriedRecurringBill(inPeriodStarting: next))
+            XCTAssertTrue(payments[0].isCarriedRecurringBill(inPeriodStarting: later))
+            XCTAssertEqual(try cloud.recurringBills(), [bill])
+            try cloud.setRecurringBillUnpaid(bill, on: due, unpaid: false)
+            payments = try cloud.paymentsDue()
+            XCTAssertFalse(payments[0].isCarriedRecurringBill(inPeriodStarting: next))
+            try cloud.setRecurringBillUnpaid(bill, on: due, unpaid: true)
+            let january = MoneyEntry(person: "", title: "", day: "2027-01-05", cents: 0).date
+            try cloud.setRecurringBillUnpaid(bill, on: january, unpaid: true)
+            payments = try cloud.paymentsDue()
+            XCTAssertEqual(payments.count, 2)
+            XCTAssertEqual(payments.filter { $0.isCarriedRecurringBill(inPeriodStarting: later) }.reduce(0) { $0 + $1.cents }, 2798)
+        }
+    }
+
+    func testPayPeriodSettingsAndOverdraftPersist() throws {
+        try withStore { cloud, directory, defaults in
+            XCTAssertEqual(try cloud.payPeriodDays(), 14)
+            try cloud.savePayPeriodDays(7)
+            try cloud.savePaydayAnchor("2026-12-09")
+            var budget = PayPeriodBudget(startDay: "2026-12-09")
+            budget.overdraftCents = 15000; budget.carryoverCents = 5000
+            try cloud.savePayPeriodBudget(budget)
+            let reopened = CloudStore(directory: directory, cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
+            XCTAssertEqual(try reopened.payPeriodDays(), 7)
+            XCTAssertEqual(try reopened.paydayAnchor(), "2026-12-09")
+            XCTAssertEqual(try reopened.payPeriodBudget(startDay: budget.startDay), budget)
+            XCTAssertThrowsError(try cloud.savePayPeriodDays(0))
+            XCTAssertEqual(try cloud.payPeriodDays(), 7)
+        }
+    }
+
     func testDebtHistoryPersistsAndRejectsStaleBalance() throws {
         try withStore { cloud, _, _ in
             var debt = Debt(title: "Loan")

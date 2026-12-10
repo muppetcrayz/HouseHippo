@@ -62,6 +62,7 @@ import CryptoKit
             if let loadError { throw loadError }
             status = cloudEnabled ? "Waiting for iCloud…" : "Local storage · iCloud disabled for this build"
             try migrateLegacyData()
+            try initializeHouseholdConfiguration()
         } catch { loadError = error; status = "Storage unavailable: " + error.localizedDescription }
         observers.append(NotificationCenter.default.addObserver(forName: .NSPersistentStoreRemoteChange, object: container.persistentStoreCoordinator, queue: .main) { [weak self] _ in
             Task { @MainActor in
@@ -164,7 +165,9 @@ import CryptoKit
         if migrating { return migrationRows[key] ?? [] }
         if let loadError { throw loadError }
         let request = NSFetchRequest<NSManagedObject>(entityName: "HHEntry")
-        request.predicate = NSPredicate(format: "key == %@", key)
+        request.predicate = key == HouseholdConfiguration.key
+            ? NSPredicate(format: "key == %@ AND household == %@", key, try root())
+            : NSPredicate(format: "key == %@", key)
         request.sortDescriptors = [NSSortDescriptor(key: "modifiedAt", ascending: false)]
         return try context.fetch(request)
     }
@@ -609,8 +612,21 @@ import CryptoKit
         try put(encoder.encode(payment), key: key)
     }
 
+    /// Track one missed occurrence independently of the recurring schedule.
+    func setRecurringBillUnpaid(_ bill: RecurringBill, on date: Date, unpaid: Bool) throws {
+        let day = MoneyEntry.dayString(date)
+        var payment = try paymentsDue().first { $0.recurringBillID == bill.id && $0.day == day }
+        if payment == nil {
+            guard unpaid else { return }
+            payment = PaymentDue(recurringBillID: bill.id, title: bill.title, cents: bill.cents, day: day, notes: bill.notes)
+        }
+        payment!.paidAt = unpaid ? nil : Date()
+        try savePaymentDue(payment!)
+    }
+
     func recurringBills(includeDeleted: Bool = false) throws -> [RecurringBill] {
-        try waitingValues(RecurringBill.self, prefix: "payment.recurring.").filter { includeDeleted || ($0.deletedAt == nil && $0.isActiveInBudgetYear) }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        let settings = try householdConfiguration()
+        return try waitingValues(RecurringBill.self, prefix: "payment.recurring.").filter { includeDeleted || ($0.deletedAt == nil && $0.isActive(in: settings)) }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
     func saveRecurringBill(_ bill: RecurringBill) throws {
         let key = "payment.recurring." + bill.id.uuidString
@@ -663,10 +679,57 @@ import CryptoKit
         return inserted.count
     }
 
+    private func initializeHouseholdConfiguration() throws {
+        if try read(HouseholdConfiguration.key) == nil {
+            // Existing rows identify an installed household; empty stores start neutral.
+            let settings: HouseholdConfiguration = try fetch("HHEntry").isEmpty ? HouseholdConfiguration() : .legacy
+            try saveHouseholdConfiguration(settings)
+            if try paydayAnchor() == nil {
+                try savePaydayAnchor(settings == .legacy ? "2026-11-27" : MoneyEntry.dayString(Date()))
+                for row in try rows(for: "payment.payday") { row.setValue(Date.distantPast, forKey: "modifiedAt") }
+            }
+            // Bootstrap values must never outrank a real configuration arriving from a backup or iCloud.
+            for row in try rows(for: HouseholdConfiguration.key) { row.setValue(Date.distantPast, forKey: "modifiedAt") }
+            try context.save()
+        }
+        refreshHouseholdConfigurationCache()
+    }
+    func householdConfiguration() throws -> HouseholdConfiguration {
+        let settings = try read(HouseholdConfiguration.key).map { try JSONDecoder().decode(HouseholdConfiguration.self, from: $0) } ?? HouseholdConfiguration()
+        guard settings.isValid else { throw CocoaError(.validationInvalidDate) }
+        return settings
+    }
+    func saveHouseholdConfiguration(_ settings: HouseholdConfiguration) throws {
+        guard settings.isValid else {
+            throw NSError(domain: "HouseHippo", code: 1, userInfo: [NSLocalizedDescriptionKey: "Use distinct nonempty names, valid paycheck amounts, a budget end after its start, and at least one working day."])
+        }
+        try put(JSONEncoder().encode(settings), key: HouseholdConfiguration.key)
+        refreshHouseholdConfigurationCache()
+    }
+    func refreshHouseholdConfigurationCache() {
+        do {
+            let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+            let data = try encoder.encode(householdConfiguration())
+            if defaults.data(forKey: HouseholdConfiguration.cacheKey) != data { defaults.set(data, forKey: HouseholdConfiguration.cacheKey) }
+        } catch { report(error) }
+    }
+    func newPayPeriodBudget(startDay: String) throws -> PayPeriodBudget {
+        PayPeriodBudget(startDay: startDay, investmentCents: try householdConfiguration().defaultInvestmentCents)
+    }
+
     func paydayAnchor() throws -> String? {
         try read("payment.payday").map { try JSONDecoder().decode(String.self, from: $0) }
     }
     func savePaydayAnchor(_ day: String) throws { try put(JSONEncoder().encode(day), key: "payment.payday") }
+
+    func payPeriodDays() throws -> Int {
+        let days = try read("payment.periodDays").map { try JSONDecoder().decode(Int.self, from: $0) } ?? 14
+        return max(1, min(366, days))
+    }
+    func savePayPeriodDays(_ days: Int) throws {
+        guard (1...366).contains(days) else { throw CocoaError(.validationNumberTooSmall) }
+        try put(JSONEncoder().encode(days), key: "payment.periodDays")
+    }
 
     func payPeriodBudget(startDay: String) throws -> PayPeriodBudget? {
         try read("payment.budget." + startDay).map { try JSONDecoder().decode(PayPeriodBudget.self, from: $0) }
@@ -1015,13 +1078,17 @@ import CryptoKit
             // Honor source retirement markers regardless of their order in the file.
             let retired = Set(backup.entries.filter { $0.key.hasPrefix("retired.task.") }.map(\.key))
             for entry in backup.entries {
-                guard try rows(for: entry.key).isEmpty else { continue }
+                let existing = try rows(for: entry.key)
+                let bootstrap = [HouseholdConfiguration.key, "payment.payday"].contains(entry.key)
+                    && existing.allSatisfy { ($0.value(forKey: "modifiedAt") as? Date) == Date.distantPast }
+                guard existing.isEmpty || bootstrap else { continue }
+                if bootstrap, existing.first?.value(forKey: "data") as? Data == entry.data { continue }
                 if entry.key.hasPrefix("task.") {
                     let hasRetiredMarker = try !rows(for: "retired." + entry.key).isEmpty
                     if retired.contains("retired." + entry.key) || hasRetiredMarker { continue }
                 }
                 try put(entry.data, key: entry.key)
-                migrationRows[entry.key]?.first?.setValue(entry.modifiedAt, forKey: "modifiedAt")
+                migrationRows[entry.key]?.first?.setValue(max(entry.modifiedAt, Date(timeIntervalSince1970: 0)), forKey: "modifiedAt")
                 imported += 1
             }
             if context.hasChanges { try context.save(); revision += 1 }

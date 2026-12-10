@@ -529,8 +529,8 @@ struct LastTimeView: View {
                     Picker("Show", selection: $filter) {
                         Text("All").tag("All")
                         Text("Shared").tag(Reminder.Owner.shared.rawValue)
-                        Text("Sage").tag(Reminder.Owner.me.rawValue)
-                        Text("Dan").tag(Reminder.Owner.husband.rawValue)
+                        Text(Reminder.Owner.me.displayName).tag(Reminder.Owner.me.rawValue)
+                        Text(Reminder.Owner.husband.displayName).tag(Reminder.Owner.husband.rawValue)
                     }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
                 if entries.isEmpty {
@@ -1211,8 +1211,10 @@ struct RecurringBillsView: View {
     @ObservedObject private var cloud = CloudStore.shared
     @State private var bills: [RecurringBill] = []
     @State private var oneOff: [PaymentDue] = []
-    @State private var anchor = MoneyEntry(person: "", title: "", day: "2026-11-27", cents: 0).date
+    @State private var anchor = Calendar.current.startOfDay(for: Date())
+    @State private var configuration = HouseholdConfiguration()
     @State private var offset = 0
+    @State private var periodDays = 14
     @State private var editing: RecurringBill?
     @State private var priorCarryoverCents = 0
     @State private var budget: PayPeriodBudget?
@@ -1220,22 +1222,35 @@ struct RecurringBillsView: View {
     @State private var importing = false
     @State private var issue: String?
     private let calendar = Calendar(identifier: .gregorian)
-    private var start: Date { calendar.date(byAdding: .day, value: offset * 14, to: RecurringBill.periodStart(containing: Date(), anchor: anchor))! }
-    private var end: Date { calendar.date(byAdding: .day, value: 14, to: start)! }
+    private var start: Date { calendar.date(byAdding: .day, value: offset * periodDays, to: RecurringBill.periodStart(containing: Date(), anchor: anchor, intervalDays: periodDays))! }
+    private var end: Date { calendar.date(byAdding: .day, value: periodDays, to: start)! }
     @State private var occurrences: [(bill: RecurringBill, date: Date)] = []
     private func updateOccurrences() {
         occurrences = bills.flatMap { bill in bill.occurrences(from: start, to: end).map { (bill: bill, date: $0) } }.sorted { $0.date < $1.date }
     }
-    private var periodOneOff: [PaymentDue] { oneOff.filter { $0.paidAt == nil && $0.date >= start && $0.date < end } }
-    private var billTotal: Int { occurrences.reduce(0) { $0 + $1.bill.cents } + periodOneOff.reduce(0) { $0 + $1.cents } }
+    private var periodOneOff: [PaymentDue] { oneOff.filter { $0.recurringBillID == nil && $0.isBudgeted(before: end) } }
+    private var carriedRecurring: [PaymentDue] { oneOff.filter { $0.isCarriedRecurringBill(inPeriodStarting: start) } }
+    private var billTotal: Int { occurrences.reduce(0) { $0 + $1.bill.cents } + periodOneOff.reduce(0) { $0 + $1.cents } + carriedRecurring.reduce(0) { $0 + $1.cents } }
     var body: some View {
         HippoCanvas {
             HippoPageHeader(title: "Budget", summary: Text("Recurring bills & pay periods · recurring bills assumed paid")) { EmptyView() }
             VStack(alignment: .leading, spacing: 12) {
-                DatePicker("An every-other-Friday payday", selection: Binding(get: { anchor }, set: { value in
-                    guard calendar.component(.weekday, from: value) == 6 else { issue = "Choose a Friday payday."; return }
+                DatePicker("Pay-period anchor date", selection: Binding(get: { anchor }, set: { value in
                     do { try cloud.savePaydayAnchor(MoneyEntry.dayString(value)); anchor = value; offset = 0 } catch { issue = error.localizedDescription }
                 }), displayedComponents: .date)
+                HStack {
+                    ForEach([7, 14], id: \.self) { days in
+                        Button(days == 7 ? "Weekly" : "Every two weeks") {
+                            do { try cloud.savePayPeriodDays(days); periodDays = days; offset = 0; updateOccurrences(); loadBudget() }
+                            catch { issue = error.localizedDescription }
+                        }
+                    }
+                }
+                Stepper("Pay period: every \(periodDays) days", value: Binding(get: { periodDays }, set: { value in
+                    do { try cloud.savePayPeriodDays(value); periodDays = value; offset = 0; updateOccurrences(); loadBudget() }
+                    catch { issue = error.localizedDescription }
+                }), in: 1...366)
+                Text("Use 7 for weekly or 14 for every two weeks. Saved budgets stay attached to their original start dates.").font(.callout).foregroundStyle(.secondary)
                 HStack {
                     Button("Previous") { offset -= 1 }
                     Spacer()
@@ -1246,19 +1261,44 @@ struct RecurringBillsView: View {
                 Text("\(start.formatted(date: .abbreviated, time: .omitted)) – \(calendar.date(byAdding: .day, value: -1, to: end)!.formatted(date: .abbreviated, time: .omitted))").font(.headline)
                 Text("Recurring: \(MoneyEntry.money(occurrences.reduce(0) { $0 + $1.bill.cents }))")
                 Text("Unpaid one-off bills: \(MoneyEntry.money(periodOneOff.reduce(0) { $0 + $1.cents }))")
-                Text("Total to budget: \(MoneyEntry.money(occurrences.reduce(0) { $0 + $1.bill.cents } + periodOneOff.reduce(0) { $0 + $1.cents }))").font(.title2.bold())
-                Text("Includes payday Friday through the Thursday before the next payday. One-off totals include unpaid bills due in this period.").font(.callout).foregroundStyle(.secondary)
+                Text("Unpaid recurring bills carried forward: \(MoneyEntry.money(carriedRecurring.reduce(0) { $0 + $1.cents }))")
+                Text("Total to budget: \(MoneyEntry.money(billTotal + (budget?.overdraftCents ?? 0)))").font(.title2.bold())
+                Text("Includes the start date through the day before the next period. Unpaid bills from earlier periods remain included until marked paid. Mark a missed recurring charge unpaid to carry it into the next period.").font(.callout).foregroundStyle(.secondary)
                 ForEach(Array(occurrences.enumerated()), id: \.offset) { _, item in
-                    HStack { Text(item.bill.title); Spacer(); Text(item.date.formatted(date: .abbreviated, time: .omitted)); Text(MoneyEntry.money(item.bill.cents)).monospacedDigit() }
+                    HStack {
+                        Text(item.bill.title)
+                        Spacer()
+                        Text(item.date.formatted(date: .abbreviated, time: .omitted))
+                        Text(MoneyEntry.money(item.bill.cents)).monospacedDigit()
+                        let unpaid = oneOff.contains { $0.recurringBillID == item.bill.id && $0.day == MoneyEntry.dayString(item.date) && $0.paidAt == nil }
+                        Button(unpaid ? "Mark paid" : "Mark unpaid") {
+                            do { try cloud.setRecurringBillUnpaid(item.bill, on: item.date, unpaid: !unpaid); reload() }
+                            catch { issue = error.localizedDescription }
+                        }
+                    }
                 }
                 ForEach(periodOneOff) { item in
                     HStack { Text("\(item.title) (one-off)"); Spacer(); Text(item.date.formatted(date: .abbreviated, time: .omitted)); Text(MoneyEntry.money(item.cents)).monospacedDigit() }
                 }
-                if occurrences.isEmpty && periodOneOff.isEmpty { Text("No bills in this pay period.").foregroundStyle(.secondary) }
+                ForEach(carriedRecurring) { payment in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(payment.title + " (unpaid recurring)")
+                            Text("Originally due " + payment.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(MoneyEntry.money(payment.cents)).monospacedDigit()
+                        Button("Mark paid") {
+                            var paid = payment; paid.paidAt = Date()
+                            do { try cloud.savePaymentDue(paid); reload() } catch { issue = error.localizedDescription }
+                        }
+                    }
+                }
+                if occurrences.isEmpty && periodOneOff.isEmpty && carriedRecurring.isEmpty { Text("No bills in this pay period.").foregroundStyle(.secondary) }
             }.padding().hippoCard()
             budgetSummary
             Text("Active Recurring Bills").font(.title2.bold())
-            Text("November 1, 2026 – October 31, 2027. Older series stay active if they still have a bill due in this budget year.").font(.callout).foregroundStyle(.secondary)
+            Text("Budget window: " + configuration.budgetStart.formatted(date: .abbreviated, time: .omitted) + " – " + calendar.date(byAdding: .day, value: -1, to: configuration.budgetEnd)!.formatted(date: .abbreviated, time: .omitted) + ". Change this in Household Settings.").font(.callout).foregroundStyle(.secondary)
             if bills.isEmpty { Text("Add bills or import your Google Calendar .ics export.").foregroundStyle(.secondary) }
             ForEach(bills) { bill in
                 Button { editing = bill } label: {
@@ -1286,7 +1326,7 @@ struct RecurringBillsView: View {
             HStack {
                 Text("Pay-Period Budget").font(.title2.bold())
                 Spacer()
-                Button("Edit budget & paychecks") { editingBudget = budget ?? PayPeriodBudget(startDay: MoneyEntry.dayString(start)) }.disabled(budget == nil)
+                Button("Edit budget & paychecks") { editingBudget = budget }.disabled(budget == nil)
             }
             if let budget {
                 ForEach(budget.paychecks) { paycheck in
@@ -1297,18 +1337,19 @@ struct RecurringBillsView: View {
                     }
                 }
                 budgetLine("Paychecks / other income", cents: budget.incomeCents)
-                budgetLine("Previous period’s carryover", cents: budget.includePriorCarryover ? priorCarryoverCents : 0)
+                budgetLine("Extra from previous paycheck", cents: budget.includePriorCarryover ? priorCarryoverCents : 0)
                 budgetLine("Total income", cents: budget.totalIncomeCents(priorCarryoverCents: priorCarryoverCents))
                 budgetLine("Bills (automatic)", cents: -billTotal)
+                budgetLine("Overdraft from previous period", cents: -(budget.overdraftCents ?? 0))
                 budgetLine("Additional to debt", cents: -budget.additionalDebtCents)
                 budgetLine("Investments", cents: -budget.investmentCents)
                 budgetLine("Savings", cents: -budget.savingsCents)
-                budgetLine("Carryover set aside", cents: -budget.carryoverCents)
+                budgetLine("Extra for next paycheck", cents: -budget.carryoverCents)
                 Divider()
                 budgetLine("Free spending", cents: budget.freeSpendingCents(billsCents: billTotal, priorCarryoverCents: priorCarryoverCents)).font(.headline)
                 if budget.incomeCents == nil { Text("Add paycheck amounts or hours to calculate income and free spending.").foregroundStyle(.secondary) }
                 if !budget.notes.isEmpty { Text(budget.notes).font(.callout) }
-                Text("Income − bills − extra debt − investments − savings − carryover. Positive carryover is set aside, matching your sheet. Each pay period has its own saved inputs.").font(.callout).foregroundStyle(.secondary)
+                Text("Income − bills − overdraft − extra debt − investments − savings − extra for next paycheck. Each pay period has its own saved inputs.").font(.callout).foregroundStyle(.secondary)
             }
         }.padding().hippoCard()
     }
@@ -1318,8 +1359,8 @@ struct RecurringBillsView: View {
     private func loadBudget() {
         budget = nil
         do {
-            let loaded = try cloud.payPeriodBudget(startDay: MoneyEntry.dayString(start)) ?? PayPeriodBudget(startDay: MoneyEntry.dayString(start))
-            let previous = calendar.date(byAdding: .day, value: -14, to: start)!
+            let loaded = try cloud.payPeriodBudget(startDay: MoneyEntry.dayString(start)) ?? cloud.newPayPeriodBudget(startDay: MoneyEntry.dayString(start))
+            let previous = calendar.date(byAdding: .day, value: -periodDays, to: start)!
             let previousCarryover = try cloud.payPeriodBudget(startDay: MoneyEntry.dayString(previous))?.carryoverCents ?? 0
             priorCarryoverCents = previousCarryover
             budget = loaded
@@ -1329,8 +1370,10 @@ struct RecurringBillsView: View {
     private func reload() {
         do {
             bills = try cloud.recurringBills(); oneOff = try cloud.paymentsDue()
-            updateOccurrences()
+            configuration = try cloud.householdConfiguration()
+            periodDays = try cloud.payPeriodDays()
             if let day = try cloud.paydayAnchor() { anchor = MoneyEntry(person: "", title: "", day: day, cents: 0).date }
+            updateOccurrences()
             loadBudget()
         } catch { issue = error.localizedDescription }
     }
@@ -1351,6 +1394,12 @@ private struct RecurringBillEditor: View {
                     HippoField("Amount ($)", text: $amount, prompt: "12.34")
                     DatePicker("First occurrence", selection: Binding(get: { bill.date }, set: { bill.day = MoneyEntry.dayString($0) }), displayedComponents: .date)
                     Toggle("Yearly", isOn: $bill.yearly)
+                    if !bill.yearly {
+                        Toggle("Due on the last day of each month", isOn: Binding(get: {
+                            bill.monthEnd ?? (Calendar.current.component(.day, from: bill.date) == Calendar.current.range(of: .day, in: .month, for: bill.date)!.count)
+                        }, set: { bill.monthEnd = $0 }))
+                        Text("Month-end bills use February 28 or 29 and return to the last day in longer months.").font(.callout).foregroundStyle(.secondary)
+                    }
                     Stepper("Every \(bill.interval) \(bill.yearly ? "years" : "months")", value: $bill.interval, in: 1...120)
                     HippoTextArea(label: "Notes", text: $bill.notes)
                     Text("Assumed paid. Fixed dates skip months without that date (including February 29 in non-leap years).").font(.callout).foregroundStyle(.secondary)
@@ -1395,7 +1444,7 @@ private struct RecurringBillImporter: View {
             Form {
                 Section("Export from Google Calendar on a Computer") {
                     Text("Open Calendar settings → Import & export → Export. Unzip the download and choose the .ics file for your bills calendar.")
-                    Text("Only series with a bill due November 1, 2026 through October 31, 2027 are included. Expired series and series starting after this budget year are skipped. Monthly and yearly series are supported. Other patterns and series with changed individual occurrences are listed for manual review. Reimporting skips existing calendar identities, including deleted bills.")
+                    Text("Only series with a bill due in your configured budget window are included. Expired series and series starting after this window are skipped. Monthly and yearly series are supported. Other patterns and series with changed individual occurrences are listed for manual review. Reimporting skips existing calendar identities, including deleted bills.")
                     Button("Choose .ics file") { choosing = true }.disabled(busy)
                     if busy { ProgressView(saving ? "Saving bills…" : "Reading calendar…").frame(maxWidth: .infinity, alignment: .leading) }
                 }
@@ -1458,7 +1507,7 @@ private struct RecurringBillImporter: View {
         operation = Task { @MainActor in
             defer { parsing = false }
             do {
-                let preview = try await BillCalendarImport.load(url)
+                let preview = try await BillCalendarImport.load(url, configuration: try CloudStore.shared.householdConfiguration())
                 try Task.checkCancellation()
                 let known = Set(try CloudStore.shared.recurringBills(includeDeleted: true).compactMap(\.sourceUID))
                 bills = preview.bills.filter { !known.contains($0.sourceUID ?? "") }
@@ -1499,14 +1548,16 @@ private struct PayPeriodBudgetEditor: View {
     @State private var investments = "0.00"
     @State private var savings = "0.00"
     @State private var carryover = "0.00"
+    @State private var overdraft = "0.00"
     @State private var issue: String?
     private var preview: PayPeriodBudget? {
         guard let debt = MoneyEntry.amount(debt), let investments = MoneyEntry.amount(investments),
               let savings = MoneyEntry.amount(savings), let carryover = MoneyEntry.amount(carryover),
+              let overdraft = MoneyEntry.amount(overdraft), overdraft >= 0,
               budget.paychecks.allSatisfy(\.isValid) else { return nil }
         var copy = budget
         copy.additionalDebtCents = debt; copy.investmentCents = investments
-        copy.savingsCents = savings; copy.carryoverCents = carryover
+        copy.savingsCents = savings; copy.carryoverCents = carryover; copy.overdraftCents = overdraft
         return copy
     }
     var body: some View {
@@ -1521,8 +1572,8 @@ private struct PayPeriodBudgetEditor: View {
                         }.padding(.vertical, 8)
                     }
                     Menu("Add paycheck or income", systemImage: "plus") {
-                        Button("Dan · estimate from hours") { budget.paychecks.append(.estimate(for: "Dan")) }
-                        Button("Sage · estimate from hours") { budget.paychecks.append(.estimate(for: "Sage")) }
+                        Button(Reminder.Owner.husband.displayName + " · estimate from hours") { budget.paychecks.append(HouseholdConfiguration.cached(in: HouseHippoRuntime.defaults).estimatedPaycheck(partner: true)) }
+                        Button(Reminder.Owner.me.displayName + " · estimate from hours") { budget.paychecks.append(HouseholdConfiguration.cached(in: HouseHippoRuntime.defaults).estimatedPaycheck(partner: false)) }
                         Button("Actual paycheck / other income") { budget.paychecks.append(BudgetPaycheck()) }
                     }
                 }
@@ -1531,10 +1582,11 @@ private struct PayPeriodBudgetEditor: View {
                     HippoField("Additional to debt", text: $debt, prompt: "0.00")
                     HippoField("Investments", text: $investments, prompt: "0.00")
                     HippoField("Savings", text: $savings, prompt: "0.00")
-                    HippoField("Carryover set aside", text: $carryover, prompt: "0.00")
-                    Toggle("Include previous period’s carryover in income", isOn: $budget.includePriorCarryover)
-                    LabeledContent("Previous period’s carryover", value: MoneyEntry.money(priorCarryoverCents))
-                    Text("Enter positive amounts to set money aside, or negative amounts to release it. Carryover is subtracted, as in your sheet; the next period can include it in income. Investments starts at $25 per new period, matching the sheet, and can be changed.").font(.callout).foregroundStyle(.secondary)
+                    HippoField("Overdraft from previous period", text: $overdraft, prompt: "0.00")
+                    HippoField("Extra for next paycheck", text: $carryover, prompt: "0.00")
+                    Toggle("Include extra from previous paycheck in income", isOn: $budget.includePriorCarryover)
+                    LabeledContent("Extra from previous paycheck", value: MoneyEntry.money(priorCarryoverCents))
+                    Text("Enter a positive overdraft to cover overspending from the previous period; it is added to this period’s bills. Extra for next paycheck sets money aside and can be included in the next period’s income. The investment default for new periods can be changed in Household Settings.").font(.callout).foregroundStyle(.secondary)
                     HippoTextArea(label: "Notes", text: $budget.notes)
                 }
                 Section("Budget Preview") {
@@ -1542,13 +1594,14 @@ private struct PayPeriodBudgetEditor: View {
                         LabeledContent("Income", value: preview.totalIncomeCents(priorCarryoverCents: priorCarryoverCents).map { MoneyEntry.money($0) } ?? "Add income")
                         LabeledContent("Free spending", value: preview.freeSpendingCents(billsCents: billsCents, priorCarryoverCents: priorCarryoverCents).map { MoneyEntry.money($0) } ?? "Add income")
                     } else { Text("Complete each income entry and use valid dollar amounts for all allocations.").foregroundStyle(.secondary) }
-                    Text("Estimated income uses your sheet’s take-home percentages, not a payroll tax calculation. Replace estimates with actual amounts when available. Totals sum unrounded estimates before rounding to cents.").font(.callout).foregroundStyle(.secondary)
+                    Text("Estimated income uses the take-home percentages in Household Settings, not a payroll tax calculation. Replace estimates with actual amounts when available. Totals sum unrounded estimates before rounding to cents.").font(.callout).foregroundStyle(.secondary)
                 }
             }.hippoForm()
             .navigationTitle("Pay-Period Budget")
             .onAppear {
                 debt = dollars(budget.additionalDebtCents); investments = dollars(budget.investmentCents)
                 savings = dollars(budget.savingsCents); carryover = dollars(budget.carryoverCents)
+                overdraft = dollars(budget.overdraftCents ?? 0)
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -1574,7 +1627,7 @@ private struct BudgetPaycheckFields: View {
             HippoField("Hours (optional reference)", text: $paycheck.hours, prompt: "Hours worked")
         } else {
             HippoField("Hours", text: $paycheck.hours, prompt: "e.g. 33.25")
-            HippoField("Hourly rate ($)", text: $paycheck.hourlyRate, prompt: "e.g. 50.98")
+            HippoField("Hourly rate ($)", text: $paycheck.hourlyRate, prompt: "Hourly rate")
             HippoField("Take-home (% of gross)", text: $paycheck.takeHomePercent, prompt: "e.g. 82.402603")
             if let amount = paycheck.netAmount { Text("Estimated take-home: \(MoneyEntry.money(BudgetPaycheck.roundedCents(amount)))").font(.headline) }
         }

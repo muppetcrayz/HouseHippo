@@ -5,8 +5,9 @@ extension Reminder {
     mutating func moveToTomorrow(at now: Date = Date(), calendar: Calendar = .current) {
         guard canMoveToTomorrow,
               var tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return }
-        if list.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("Work") == .orderedSame {
-            while [1, 7].contains(calendar.component(.weekday, from: tomorrow)) {
+        let settings = HouseholdConfiguration.cached(in: HouseHippoRuntime.defaults)
+        if !settings.workList.isEmpty && list.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(settings.workList) == .orderedSame {
+            while settings.nonWorkingWeekdays.contains(calendar.component(.weekday, from: tomorrow)) {
                 guard let next = calendar.date(byAdding: .day, value: 1, to: tomorrow) else { return }
                 tomorrow = next
             }
@@ -34,6 +35,8 @@ extension Reminder {
     /// The task editor's save rules. `original` is the version the editor opened with.
     func preparedForEditorSave(original: Reminder?, calendar: Calendar = .current) -> Reminder {
         var result = self
+        // The editor explicitly configures the schedule and owner; legacy list rules must not override them on reload.
+        result.listRulesVersion = 1
         // Choosing a new due date replaces a Move to tomorrow / Move to next repeat override.
         if let original, original.date != date { result.deferredUntil = nil }
         if !isNotification && !isFlexibleTask && isAllDay {
@@ -195,7 +198,7 @@ extension Reminder {
         recurrenceImportVersion = 1
         // Preserve schedules the user already configured, and the explicit meaning of flexible lists.
         guard frequency == .once || frequency == .anytime else { return }
-        if respectFlexibleLists && (listRole == .flexiblePersonal || listRole == .flexibleHousehold) { return }
+        if respectFlexibleLists && HouseholdConfiguration.cached(in: HouseHippoRuntime.defaults).applyLegacyListRules && (listRole == .flexiblePersonal || listRole == .flexibleHousehold) { return }
         do {
             let rule = try ImportedRule.parse(raw)
             guard hasDueDate != false, date > Date.distantPast.addingTimeInterval(86400) else {

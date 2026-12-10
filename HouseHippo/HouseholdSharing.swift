@@ -60,6 +60,7 @@ struct HouseholdShareSheet: UIViewControllerRepresentable {
 struct CloudStatusView: View {
     @ObservedObject var calendar: DashboardCalendarStore
     @State private var configuringCalendar = false
+    @State private var configuringHousehold = false
     @ObservedObject private var cloud = CloudStore.shared
     @State private var importingBackup = false
     @State private var exportingBackup = false
@@ -104,6 +105,7 @@ struct CloudStatusView: View {
             Text("Moving from an Xcode Mac build? Import its backup into the TestFlight app once to sync that content to your other TestFlight devices. Existing saved items are kept.")
                 .font(.caption).foregroundStyle(.secondary)
             if let transferMessage { Text(transferMessage).font(.caption).textSelection(.enabled) }
+            Button("Household Settings", systemImage: "person.2.badge.gearshape") { configuringHousehold = true }
             AppleSyncControls()
             Divider()
             Label("Dashboard Calendars", systemImage: "calendar").font(.headline)
@@ -112,8 +114,9 @@ struct CloudStatusView: View {
                 Button("Calendars", systemImage: "gearshape") { configuringCalendar = true }
             }
 
-            Text("Invite only your spouse. Your household includes both people's tasks, notes, meals and groceries; dashboard filters do not make personal tasks private.").font(.caption).foregroundStyle(.secondary)
+            Text("Invite only someone you want to share your household with. Your household includes both members’ tasks, notes, meals and groceries; dashboard filters do not make personal tasks private.").font(.caption).foregroundStyle(.secondary)
         }
+        .sheet(isPresented: $configuringHousehold) { HouseholdSettingsView().frame(minWidth: 340, minHeight: 500) }
         .sheet(isPresented: $configuringCalendar) { DashboardCalendarSettings(calendar: calendar) }
         .alert("Could not prepare invitation", isPresented: Binding(get: { invitationError != nil }, set: { if !$0 { invitationError = nil } })) {
             Button("OK") { invitationError = nil }
@@ -155,4 +158,109 @@ struct HouseholdBackupDocument: FileDocument {
         self.data = data
     }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+struct HouseholdSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var settings = HouseholdConfiguration()
+    @State private var investment = "0.00"
+    @State private var issue: String?
+    @State private var loaded = false
+    private let calendar = Calendar(identifier: .gregorian)
+    private var prepared: HouseholdConfiguration? {
+        guard loaded, let cents = MoneyEntry.amount(investment), cents >= 0 else { return nil }
+        var result = settings
+        result.ownerName = result.ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        result.partnerName = result.partnerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        result.workList = result.workList.trimmingCharacters(in: .whitespacesAndNewlines)
+        result.defaultInvestmentCents = cents
+        return result.isValid ? result : nil
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Household Members") {
+                    HippoField("Household owner’s name", text: $settings.ownerName)
+                    HippoField("Partner / second member’s name", text: $settings.partnerName)
+                    Text("Names are labels. Renaming someone keeps their existing tasks, notifications, calendars and history assigned to them. This version supports two members plus Shared.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Default Paycheck Estimates") {
+                    HippoField(settings.ownerName + " · hourly rate ($)", text: $settings.ownerHourlyRate, prompt: "Optional")
+                    HippoField(settings.ownerName + " · take-home %", text: $settings.ownerTakeHomePercent)
+                    HippoField(settings.partnerName + " · hourly rate ($)", text: $settings.partnerHourlyRate, prompt: "Optional")
+                    HippoField(settings.partnerName + " · take-home %", text: $settings.partnerTakeHomePercent)
+                    Text("Used when adding new paycheck estimates. Existing paycheck entries keep their saved rates. Leave rates blank to enter them individually. Configure pay-period frequency and payday in Budget.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Budget Defaults") {
+                    HippoField("Investment per new period ($)", text: $investment)
+                    DatePicker("Budget window starts", selection: Binding(get: { settings.budgetStart }, set: { settings.budgetStartDay = MoneyEntry.dayString($0) }), displayedComponents: .date)
+                    DatePicker("Budget window ends", selection: Binding(get: {
+                        calendar.date(byAdding: .day, value: -1, to: settings.budgetEnd)!
+                    }, set: { settings.budgetEndDay = MoneyEntry.dayString(calendar.date(byAdding: .day, value: 1, to: $0)!) }), displayedComponents: .date)
+                    Text("The budget window controls which recurring series appear and are imported. Existing bills and saved budgets are kept when you change it.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Task Compatibility") {
+                    Toggle("Treat midnight tasks as all day", isOn: $settings.midnightTasksAreAllDay)
+                    Toggle("Apply legacy household list rules", isOn: $settings.applyLegacyListRules)
+                    Text("Legacy list rules assign Personal / Chores and treat imported Errands / One-off task lists as flexible. Keep these on to preserve the original household’s conventions; new households start with both off.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Workday Deferrals") {
+                    HippoField("Work list name", text: $settings.workList, prompt: "Leave blank to disable")
+                    Text("Move to tomorrow skips these nonworking days for tasks in this list. Other lists still move to the next calendar day.").font(.caption).foregroundStyle(.secondary)
+                    ForEach(1...7, id: \.self) { day in
+                        Toggle(calendar.weekdaySymbols[day - 1], isOn: Binding(get: {
+                            settings.nonWorkingWeekdays.contains(day)
+                        }, set: { enabled in
+                            settings.nonWorkingWeekdays.removeAll { $0 == day }
+                            if enabled { settings.nonWorkingWeekdays.append(day); settings.nonWorkingWeekdays.sort() }
+                        }))
+                    }
+                    Text("Leave at least one working day.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section {
+                    Text("These settings are shared with your household and included in backups. The person using each device and calendar selections remain device-specific. Amounts are currently in US dollars.").font(.caption).foregroundStyle(.secondary)
+                }
+            }.hippoForm()
+            .navigationTitle("Household Settings")
+            .task {
+                do {
+                    settings = try CloudStore.shared.householdConfiguration()
+                    investment = String(format: "%.2f", Double(settings.defaultInvestmentCents) / 100)
+                    loaded = true
+                } catch { issue = error.localizedDescription }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        guard let prepared else { return }
+                        do { try CloudStore.shared.saveHouseholdConfiguration(prepared); dismiss() }
+                        catch { issue = error.localizedDescription }
+                    }.disabled(prepared == nil)
+                }
+            }
+            .alert("Household Settings", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+                Button("OK") { issue = nil }
+            } message: { Text(issue ?? "") }
+        }
+    }
+}
+
+
+struct AppSettingsView: View {
+    @StateObject private var calendar = DashboardCalendarStore()
+    @ObservedObject private var cloud = CloudStore.shared
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                CloudStatusView(calendar: calendar).padding(24)
+            }
+            .navigationTitle("Settings")
+        }
+        .defaultAppStorage(HouseHippoRuntime.defaults)
+        .onChange(of: cloud.revision) { _, _ in cloud.refreshHouseholdConfigurationCache() }
+        #if os(macOS)
+        .frame(width: 640, height: 650)
+        #endif
+    }
 }

@@ -113,7 +113,7 @@ import Combine
             let status = reader.authorizationStatus
             message = status == .denied || status == .restricted
                 ? "Calendar access is unavailable. Allow access in system Settings to show calendar events."
-                : "Connect Apple Calendar to show events for Sage and Dan."
+                : "Connect Apple Calendar to show household events."
             return
         }
         message = nil
@@ -160,11 +160,11 @@ struct DashboardCalendar: View {
             if !calendar.authorized {
                 Text(calendar.message ?? "Connect your calendars.").font(.callout).foregroundStyle(.secondary)
                 Text("Apple requires Full Access to read events. HouseHippo only displays them and never changes your calendars.").font(.caption).foregroundStyle(.secondary)
-                Text(upcoming ? "Use Calendars above to connect and choose a calendar for each person." : "Open Connections using the iCloud status above to connect your calendars.").font(.caption).foregroundStyle(.secondary)
+                Text(upcoming ? "Use Calendars above to connect and choose a calendar for each person." : "Open Settings → Calendars to connect your calendars.").font(.caption).foregroundStyle(.secondary)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], alignment: .leading, spacing: 12) {
-                    personCard("Sage", id: calendar.sageID, accent: .teal)
-                    personCard("Dan", id: calendar.danID, accent: .indigo)
+                    personCard(Reminder.Owner.me.displayName, id: calendar.sageID, accent: .teal)
+                    personCard(Reminder.Owner.husband.displayName, id: calendar.danID, accent: .indigo)
                 }
             }
         }
@@ -242,8 +242,8 @@ struct DashboardCalendarSettings: View {
                 }
                 if calendar.authorized {
                     Section("Calendars on This Device") {
-                        calendarPicker("Sage", selection: $calendar.sageID)
-                        calendarPicker("Dan", selection: $calendar.danID)
+                        calendarPicker(Reminder.Owner.me.displayName, selection: $calendar.sageID)
+                        calendarPicker(Reminder.Owner.husband.displayName, selection: $calendar.danID)
                         Button("Refresh calendars", systemImage: "arrow.clockwise") { calendar.reload() }
                     }
                 } else {

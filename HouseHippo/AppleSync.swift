@@ -356,7 +356,7 @@ struct AppleSyncSettingsView: View {
                     Section {
                         Text("Two-way sync runs on this Mac while HouseHippo is open. Additions, edits, task completion and deletions sync both ways. Task notes stay in HouseHippo and sync through iCloud between your devices.").font(.callout)
                         Text("Flexible tasks stay in HouseHippo, including their edits and completions. They are not sent back to Apple Reminders. Existing Apple copies are left unchanged.").font(.caption).foregroundStyle(.secondary)
-                        Text("Only lists available to this Mac's Apple Account can sync. Assign each list to Sage, Dan or Shared; tasks are never sent to another person's list.").font(.caption).foregroundStyle(.secondary)
+                        Text("Only lists available to this Mac's Apple Account can sync. Assign each list to a household member or Shared; tasks are never sent to another person's list.").font(.caption).foregroundStyle(.secondary)
                         Button(loading ? "Loading…" : "Choose Reminders lists") {
                             Task { await loadCalendars() }
                         }.disabled(loading)

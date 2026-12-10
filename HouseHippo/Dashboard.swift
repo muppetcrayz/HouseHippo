@@ -13,7 +13,6 @@ struct HomeDashboard: View {
     @State private var editing: Reminder?
     @State private var randomPick: Reminder?
     @State private var randomToday = false
-    @State private var connections = false
     var navigate: (Int) -> Void
     private var owner: Reminder.Owner { Reminder.Owner(rawValue: person) ?? .me }
     private var personalTasks: [Reminder] {
@@ -65,13 +64,6 @@ struct HomeDashboard: View {
                     randomToday ? today.filter { $0.isEligibleForTodayRandom(at: Date()) } : flexible.filter { $0.isAvailableFlexible(at: Date()) }
                 })
             }
-            .sheet(isPresented: $connections) {
-                NavigationStack {
-                    ScrollView { CloudStatusView(calendar: calendar).padding(24) }
-                        .navigationTitle("Connections")
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { connections = false }.accessibilityIdentifier("connections-done") } }
-                }.frame(minWidth: 340, minHeight: 360)
-            }
             .task { do { try cloud.migrateMealDates() } catch { cloud.report(error) } }
             .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
             .onAppear { now = Date(); reloadFollowUps() }
@@ -108,13 +100,9 @@ struct HomeDashboard: View {
                 VStack(alignment: .leading, spacing: 12) { welcome; profile }
             }
             HStack(spacing: 10) {
-                Button { connections = true } label: {
-                    Label(cloud.status, systemImage: "icloud").font(.caption).lineLimit(1)
-                }.buttonStyle(.borderless).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("dashboard-connections")
                 Spacer(minLength: 8)
                 Button("Add task", systemImage: "plus") {
-                    var task = Reminder(title: "", message: "", date: Date().addingTimeInterval(3600), frequency: .once)
+                    var task = Reminder(title: "", message: "", date: Calendar.current.startOfDay(for: Date()), frequency: .once)
                     task.kind = .task; task.owner = owner
                     task.allDay = true // Match the Tasks page's Add task.
                     editing = task
@@ -134,8 +122,8 @@ struct HomeDashboard: View {
     }
     private var profile: some View {
         Picker("Viewing as", selection: $person) {
-            Text("Sage").tag(Reminder.Owner.me.rawValue)
-            Text("Dan").tag(Reminder.Owner.husband.rawValue)
+            Text(Reminder.Owner.me.displayName).tag(Reminder.Owner.me.rawValue)
+            Text(Reminder.Owner.husband.displayName).tag(Reminder.Owner.husband.rawValue)
         }.pickerStyle(.segmented).frame(width: 170)
     }
     private func taskBoard(_ title: String, icon: String, tasks: [Reminder], accent: Color, todayRandom: Bool = false) -> some View {

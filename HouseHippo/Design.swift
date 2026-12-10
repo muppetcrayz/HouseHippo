@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 // Shared field treatment: the label remains visible after typing, and focus is explicit.
 struct HippoField: View {
@@ -60,6 +63,27 @@ struct HippoEmptyState: View {
     }
 }
 
+/// A shared keyboard accessory for text fields, text editors, and number pads.
+private struct HippoKeyboardDismissal: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                } label: {
+                    Label("Done", systemImage: "keyboard.chevron.compact.down")
+                }
+                .accessibilityLabel("Dismiss keyboard")
+            }
+        }
+        #else
+        content
+        #endif
+    }
+}
+
 private struct HippoPageStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
@@ -70,6 +94,7 @@ private struct HippoPageStyle: ViewModifier {
             .contentMargins(.top, 8, for: .scrollContent)
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
+            .hippoKeyboardDismissal()
             #endif
     }
 }
@@ -82,11 +107,13 @@ private struct HippoFormStyle: ViewModifier {
             .contentMargins(.top, 8, for: .scrollContent)
             .navigationBarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
+            .hippoKeyboardDismissal()
             #endif
     }
 }
 
 extension View {
+    func hippoKeyboardDismissal() -> some View { modifier(HippoKeyboardDismissal()) }
     @ViewBuilder func hippoPage(enabled: Bool = true) -> some View {
         if enabled { modifier(HippoPageStyle()) } else { self }
     }
@@ -265,6 +292,7 @@ extension View {
         navigationTitle(title)
         #if os(iOS)
             .navigationBarTitleDisplayMode(.large)
+            .hippoKeyboardDismissal()
         #endif
     }
 }

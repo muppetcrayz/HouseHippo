@@ -110,11 +110,23 @@ import CoreData
             try cloud.savePaydayAnchor("2026-12-09")
             var budget = PayPeriodBudget(startDay: "2026-12-09")
             budget.overdraftCents = 15000; budget.carryoverCents = 5000
+            budget.extraSpendingCents = 7500
+            budget.deferredBillKeys = ["bill:2026-12-09"]
+            budget.billsSnapshotCents = 20000
+            let change = PayScheduleChange(startDay: "2026-12-23", days: 7)
+            try cloud.savePayScheduleChange(PayScheduleChange(startDay: change.startDay, days: 14))
+            try cloud.savePayScheduleChange(change)
             try cloud.savePayPeriodBudget(budget)
             let reopened = CloudStore(directory: directory, cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
             XCTAssertEqual(try reopened.payPeriodDays(), 7)
             XCTAssertEqual(try reopened.paydayAnchor(), "2026-12-09")
             XCTAssertEqual(try reopened.payPeriodBudget(startDay: budget.startDay), budget)
+            XCTAssertEqual(try reopened.savedPayPeriodBudgets(), [budget])
+            XCTAssertEqual(try reopened.payScheduleChanges(), [change])
+            XCTAssertThrowsError(try cloud.savePayScheduleChange(PayScheduleChange(startDay: change.startDay, days: 0)))
+            budget.overdraftCents = nil
+            try reopened.savePayPeriodBudget(budget)
+            XCTAssertNil(try reopened.payPeriodBudget(startDay: budget.startDay)?.overdraftCents)
             XCTAssertThrowsError(try cloud.savePayPeriodDays(0))
             XCTAssertEqual(try cloud.payPeriodDays(), 7)
         }

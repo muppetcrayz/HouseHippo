@@ -807,6 +807,31 @@ struct BudgetPaycheck: Identifiable, Codable, Equatable {
     }
 }
 
+struct PayScheduleChange: Codable, Equatable {
+    var startDay: String
+    var days: Int
+    var date: Date { MoneyEntry(person: "", title: "", day: startDay, cents: 0).date }
+}
+
+struct PaySchedule {
+    var anchor: Date
+    var days: Int
+    var changes: [PayScheduleChange] = []
+    private let calendar = Calendar(identifier: .gregorian)
+    func start(containing date: Date) -> Date {
+        let change = changes.filter { $0.date <= date }.max { $0.date < $1.date }
+        return RecurringBill.periodStart(containing: date, anchor: change?.date ?? anchor, intervalDays: change?.days ?? days)
+    }
+    func end(after start: Date) -> Date {
+        let change = changes.filter { $0.date <= start }.max { $0.date < $1.date }
+        let normal = calendar.date(byAdding: .day, value: change?.days ?? days, to: start)!
+        return min(normal, changes.filter { $0.date > start }.map(\.date).min() ?? normal)
+    }
+    func previous(before start: Date) -> Date {
+        self.start(containing: calendar.date(byAdding: .day, value: -1, to: start)!)
+    }
+}
+
 struct PayPeriodBudget: Identifiable, Codable, Equatable {
     var id: String { startDay }
     var startDay: String
@@ -814,6 +839,9 @@ struct PayPeriodBudget: Identifiable, Codable, Equatable {
     var additionalDebtCents = 0
     var investmentCents = 2500
     var savingsCents = 0
+    var extraSpendingCents: Int?
+    var deferredBillKeys: [String]?
+    var billsSnapshotCents: Int?
     var overdraftCents: Int? // Positive amount owed from the previous period.
     var carryoverCents = 0 // Extra reserved for the next paycheck; retain the stored key.
     var includePriorCarryover = true
@@ -826,9 +854,49 @@ struct PayPeriodBudget: Identifiable, Codable, Equatable {
     func totalIncomeCents(priorCarryoverCents: Int) -> Int? {
         incomeCents.map { $0 + (includePriorCarryover ? priorCarryoverCents : 0) }
     }
-    func freeSpendingCents(billsCents: Int, priorCarryoverCents: Int = 0) -> Int? {
+    func balanceCents(billsCents: Int, priorCarryoverCents: Int = 0) -> Int? {
         totalIncomeCents(priorCarryoverCents: priorCarryoverCents).map { $0 - billsCents - (overdraftCents ?? 0) - additionalDebtCents - investmentCents - savingsCents - carryoverCents }
     }
+    static func billKey(_ bill: RecurringBill, on date: Date) -> String { bill.id.uuidString + ":" + MoneyEntry.dayString(date) }
+    static func paymentKey(_ payment: PaymentDue) -> String {
+        payment.recurringBillID.map { $0.uuidString + ":" + payment.day } ?? payment.id.uuidString
+    }
+    func billTotal(from start: Date, to end: Date, bills: [RecurringBill], payments: [PaymentDue]) -> Int {
+        let excluded = Set(deferredBillKeys ?? [])
+        let recurring = bills.reduce(0) { total, bill in
+            total + bill.occurrences(from: start, to: end).filter { !excluded.contains(Self.billKey(bill, on: $0)) }.count * bill.cents
+        }
+        return recurring + payments.filter {
+            ($0.recurringBillID == nil ? $0.isBudgeted(before: end) : $0.isCarriedRecurringBill(inPeriodStarting: start)) && !excluded.contains(Self.paymentKey($0))
+        }.reduce(0) { $0 + $1.cents }
+    }
+    static func priorAmounts(before start: Date, schedule: PaySchedule, saved: [PayPeriodBudget], bills: [RecurringBill], payments: [PaymentDue]) -> (carryover: Int, overdraft: Int) {
+        let byDay = Dictionary(uniqueKeysWithValues: saved.map { ($0.startDay, $0) })
+        var prior = 0
+        var debt = 0
+        if let earliest = saved.map(\.startDay).filter({ $0 < MoneyEntry.dayString(start) }).min() {
+            var cursor = schedule.start(containing: MoneyEntry(person: "", title: "", day: earliest, cents: 0).date)
+            while cursor < start {
+                if var previous = byDay[MoneyEntry.dayString(cursor)] {
+                    previous.overdraftCents = previous.overdraftCents ?? debt
+                    let total = previous.billsSnapshotCents ?? previous.billTotal(from: cursor, to: schedule.end(after: cursor), bills: bills, payments: payments)
+                    debt = previous.nextOverdraftCents(billsCents: total, priorCarryoverCents: prior)
+                    prior = previous.carryoverCents
+                } else { prior = 0 }
+                cursor = schedule.end(after: cursor)
+            }
+        }
+        return (prior, debt)
+    }
+    func freeSpendingCents(billsCents: Int, priorCarryoverCents: Int = 0) -> Int? {
+        let balance = balanceCents(billsCents: billsCents, priorCarryoverCents: priorCarryoverCents)
+        if let extra = extraSpendingCents, extra > 0 { return max(0, balance ?? 0) + extra }
+        return balance
+    }
+    func nextOverdraftCents(billsCents: Int, priorCarryoverCents: Int = 0) -> Int {
+        max(0, -(balanceCents(billsCents: billsCents, priorCarryoverCents: priorCarryoverCents) ?? -(overdraftCents ?? 0))) + (extraSpendingCents ?? 0)
+    }
+
 }
 
 struct LastTimeEntry: Identifiable, Codable, Equatable {

@@ -731,6 +731,19 @@ import CryptoKit
         try put(JSONEncoder().encode(days), key: "payment.periodDays")
     }
 
+    func payScheduleChanges() throws -> [PayScheduleChange] {
+        try read("payment.scheduleChanges").map { try JSONDecoder().decode([PayScheduleChange].self, from: $0) } ?? []
+    }
+    func savePayScheduleChange(_ change: PayScheduleChange) throws {
+        guard (1...366).contains(change.days) else { throw CocoaError(.validationNumberTooSmall) }
+        var changes = try payScheduleChanges().filter { $0.startDay != change.startDay }
+        changes.append(change)
+        try put(JSONEncoder().encode(changes.sorted { $0.startDay < $1.startDay }), key: "payment.scheduleChanges")
+    }
+    func savedPayPeriodBudgets() throws -> [PayPeriodBudget] {
+        try waitingValues(PayPeriodBudget.self, prefix: "payment.budget.")
+    }
+
     func payPeriodBudget(startDay: String) throws -> PayPeriodBudget? {
         try read("payment.budget." + startDay).map { try JSONDecoder().decode(PayPeriodBudget.self, from: $0) }
     }

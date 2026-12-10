@@ -81,6 +81,56 @@ checks = r'''
         let legacyData = try JSONSerialization.data(withJSONObject: ["startDay": "2026-11-27", "paychecks": [], "additionalDebtCents": 0, "investmentCents": 2500, "savingsCents": 0, "carryoverCents": 5000, "includePriorCarryover": true, "notes": ""])
         let legacy = try JSONDecoder().decode(PayPeriodBudget.self, from: legacyData)
         precondition(legacy.overdraftCents == nil && legacy.carryoverCents == 5000)
+        precondition(legacy.extraSpendingCents == nil && legacy.deferredBillKeys == nil)
+        var short = PayPeriodBudget(startDay: "2026-12-11", paychecks: [BudgetPaycheck(name: "Income", actualAmount: "100")], investmentCents: 0)
+        precondition(short.freeSpendingCents(billsCents: 15000) == -5000)
+        precondition(short.nextOverdraftCents(billsCents: 15000) == 5000)
+        short.extraSpendingCents = 7500
+        precondition(short.freeSpendingCents(billsCents: 15000) == 7500)
+        precondition(short.nextOverdraftCents(billsCents: 15000) == 12500)
+        precondition(short.freeSpendingCents(billsCents: 5000) == 12500)
+        precondition(short.nextOverdraftCents(billsCents: 5000) == 7500)
+        short.overdraftCents = 12500
+        precondition(short.nextOverdraftCents(billsCents: 0) == 10000)
+        short.paychecks = []
+        precondition(short.freeSpendingCents(billsCents: 0) == 7500)
+        precondition(short.nextOverdraftCents(billsCents: 0) == 20000)
+        short.deferredBillKeys = ["bill:2026-12-11"]
+        short.billsSnapshotCents = 15000
+        let shortDecoded = try JSONDecoder().decode(PayPeriodBudget.self, from: JSONEncoder().encode(short))
+        precondition(shortDecoded == short)
+        let schedule = PaySchedule(anchor: anchor, days: 14, changes: [PayScheduleChange(startDay: "2026-12-25", days: 7)])
+        precondition(schedule.start(containing: date("2026-12-24")) == date("2026-12-11"))
+        precondition(schedule.end(after: date("2026-12-11")) == date("2026-12-25"))
+        precondition(schedule.start(containing: date("2027-01-02")) == date("2027-01-01"))
+        precondition(schedule.previous(before: date("2026-12-25")) == date("2026-12-11"))
+        let split = PaySchedule(anchor: anchor, days: 14, changes: [PayScheduleChange(startDay: "2026-12-20", days: 7)])
+        precondition(split.end(after: date("2026-12-11")) == date("2026-12-20"))
+        precondition(split.previous(before: date("2026-12-20")) == date("2026-12-11"))
+        precondition(split.start(containing: date("2026-12-20")) == date("2026-12-20"))
+        let lateBill = RecurringBill(title: "Late bill", cents: 15000, day: "2026-12-12")
+        let latePayment = PaymentDue(recurringBillID: lateBill.id, title: lateBill.title, cents: lateBill.cents, day: lateBill.day)
+        var first = PayPeriodBudget(startDay: "2026-12-11", paychecks: [BudgetPaycheck(name: "Income", actualAmount: "100")], investmentCents: 0)
+        let firstStart = date("2026-12-11"), nextStart = date("2026-12-25")
+        precondition(first.billTotal(from: firstStart, to: nextStart, bills: [lateBill], payments: [latePayment]) == 15000)
+        first.deferredBillKeys = [PayPeriodBudget.billKey(lateBill, on: date(lateBill.day))]
+        precondition(first.billTotal(from: firstStart, to: nextStart, bills: [lateBill], payments: [latePayment]) == 0)
+        let second = PayPeriodBudget(startDay: "2026-12-25", paychecks: [BudgetPaycheck(name: "Income", actualAmount: "100")], investmentCents: 0)
+        precondition(second.billTotal(from: nextStart, to: date("2027-01-01"), bills: [lateBill], payments: [latePayment]) == 15000)
+        var deferredAgain = second
+        deferredAgain.deferredBillKeys = [PayPeriodBudget.paymentKey(latePayment)]
+        precondition(deferredAgain.billTotal(from: nextStart, to: date("2027-01-01"), bills: [lateBill], payments: [latePayment]) == 0)
+        first.deferredBillKeys = nil; first.extraSpendingCents = 7500
+        var amounts = PayPeriodBudget.priorAmounts(before: nextStart, schedule: schedule, saved: [first], bills: [lateBill], payments: [])
+        precondition(amounts.overdraft == 12500)
+        amounts = PayPeriodBudget.priorAmounts(before: date("2027-01-01"), schedule: schedule, saved: [first, second], bills: [lateBill], payments: [])
+        precondition(amounts.overdraft == 2500)
+        var adjusted = second; adjusted.overdraftCents = 0
+        amounts = PayPeriodBudget.priorAmounts(before: date("2027-01-01"), schedule: schedule, saved: [first, adjusted], bills: [lateBill], payments: [])
+        precondition(amounts.overdraft == 0)
+        first.billsSnapshotCents = 15000
+        amounts = PayPeriodBudget.priorAmounts(before: nextStart, schedule: schedule, saved: [first], bills: [], payments: [])
+        precondition(amounts.overdraft == 12500) // Historical costs survive later bill edits/payment.
         var expired = RecurringBill(title: "Old", cents: 100, day: "2020-01-01")
         expired.until = "2026-10-31"
         precondition(!expired.isActiveInBudgetYear)

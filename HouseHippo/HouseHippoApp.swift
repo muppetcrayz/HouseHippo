@@ -58,7 +58,7 @@ struct Reminder: Identifiable, Codable, Equatable {
         return nextWeeklyOccurrence(after: reference, calendar: calendar)
     }
     var enabled = true
-    // Missing on older saved tasks: those remain silent reminders.
+    // Missing on older saved tasks: treat them as ordinary tasks.
     var kind: Kind?
     enum Kind: String, Codable { case task, notification }
     var isNotification: Bool { kind == .notification }
@@ -71,7 +71,7 @@ struct Reminder: Identifiable, Codable, Equatable {
         components.queryItems = [URLQueryItem(name: "name", value: name)]
         return components.url
     }
-    var shouldNotify: Bool { isNotification && enabled && !completed && frequency != .anytime && hasDueDate != false }
+    var shouldNotify: Bool { (isNotification || (!isAllDay && !isFlexibleTask)) && enabled && !completed && deletedAt == nil && frequency != .anytime && hasDueDate != false }
     func shouldNotify(on person: Owner) -> Bool {
         shouldNotify && (owner == .shared || owner == person)
     }
@@ -455,6 +455,19 @@ struct MoneyEntry: Identifiable, Codable, Equatable {
     var day: String
     var cents: Int
     var deletedAt: Date?
+
+    var budgetDay: String?
+    var paidAt: Date?
+
+    var isPlannedPayment: Bool { budgetDay != nil && paidAt == nil }
+
+    static func budgetedPayments(_ entries: [Self], from start: Date, to end: Date) -> Int {
+        let first = dayString(start), next = dayString(end)
+        return entries.reduce(0) { total, entry in
+            guard let day = entry.budgetDay, day >= first, day < next else { return total }
+            return total + entry.cents
+        }
+    }
 
     static func amount(_ text: String) -> Int? {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -870,7 +883,7 @@ struct PayPeriodBudget: Identifiable, Codable, Equatable {
             ($0.recurringBillID == nil ? $0.isBudgeted(before: end) : $0.isCarriedRecurringBill(inPeriodStarting: start)) && !excluded.contains(Self.paymentKey($0))
         }.reduce(0) { $0 + $1.cents }
     }
-    static func priorAmounts(before start: Date, schedule: PaySchedule, saved: [PayPeriodBudget], bills: [RecurringBill], payments: [PaymentDue]) -> (carryover: Int, overdraft: Int) {
+    static func priorAmounts(before start: Date, schedule: PaySchedule, saved: [PayPeriodBudget], bills: [RecurringBill], payments: [PaymentDue], owedPayments: [MoneyEntry] = []) -> (carryover: Int, overdraft: Int) {
         let byDay = Dictionary(uniqueKeysWithValues: saved.map { ($0.startDay, $0) })
         var prior = 0
         var debt = 0
@@ -880,7 +893,8 @@ struct PayPeriodBudget: Identifiable, Codable, Equatable {
                 if var previous = byDay[MoneyEntry.dayString(cursor)] {
                     previous.overdraftCents = previous.overdraftCents ?? debt
                     let total = previous.billsSnapshotCents ?? previous.billTotal(from: cursor, to: schedule.end(after: cursor), bills: bills, payments: payments)
-                    debt = previous.nextOverdraftCents(billsCents: total, priorCarryoverCents: prior)
+                    let owedTotal = MoneyEntry.budgetedPayments(owedPayments, from: cursor, to: schedule.end(after: cursor))
+                    debt = previous.nextOverdraftCents(billsCents: total + owedTotal, priorCarryoverCents: prior)
                     prior = previous.carryoverCents
                 } else { prior = 0 }
                 cursor = schedule.end(after: cursor)
@@ -1196,7 +1210,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Ob
             try cloud.saveAll(imported)
             reloadTasks()
             await schedule()
-            transferStatus = "Imported \(imported.count) reminders from \(selected?.first?.title ?? "all lists"). Apple Reminders was left unchanged. Supported repeat schedules were matched automatically; only unmatched rules need review. Tasks do not send notifications."
+            transferStatus = "Imported \(imported.count) reminders from \(selected?.first?.title ?? "all lists"). Apple Reminders was left unchanged. Supported repeat schedules were matched automatically; only unmatched rules need review. Timed tasks send HouseHippo notifications; all-day tasks stay silent."
             return true
         } catch { self.error = error.localizedDescription; return false }
     }
@@ -1285,10 +1299,10 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Ob
         guard status == .authorized || status == .provisional else { center.removeAllPendingNotificationRequests(); return }
         let person = Reminder.devicePerson
         let now = Date()
-        let active = reminders.filter { $0.shouldNotify(on: person) && ($0.frequency != .once || $0.date > now) }
+        let active = reminders.filter { $0.shouldNotify(on: person) && ($0.isNotification ? ($0.frequency != .once || $0.date > now) : ($0.deferredUntil ?? $0.date) > now) }
         // Native repeating triggers match only the clock time and weekday/day, so a repeat
         // that has not started yet is scheduled date by date until its start passes.
-        func rolling(_ reminder: Reminder) -> Bool { reminder.usesRollingNotifications || (reminder.frequency != .once && reminder.date > now) }
+        func rolling(_ reminder: Reminder) -> Bool { !reminder.isNotification || reminder.usesRollingNotifications || (reminder.frequency != .once && reminder.date > now) }
         // Reserve one request per native repeating reminder; share the remainder across custom schedules.
         let custom = active.filter(rolling)
         let native = active.filter { !rolling($0) }
@@ -1310,7 +1324,10 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Ob
                 }
                 if rolling(reminder) {
                     let dates: [Date]
-                    if reminder.frequency == .flexible {
+                    if !reminder.isNotification {
+                        // Tasks alert for their current due occurrence; completion schedules the next.
+                        dates = [reminder.deferredUntil ?? reminder.date]
+                    } else if reminder.frequency == .flexible {
                         // A due-month nudge at 9am; overdue tasks remain visible until completed.
                         let start = max(Calendar.current.startOfDay(for: Date()), reminder.flexibleAvailableDate)
                         let next = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: start)!
@@ -1677,7 +1694,7 @@ struct TaskList: View {
     }
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HippoEmptyState(title: mode == .notifications ? "No notifications yet" : completedScope ? "Nothing done or delayed" : "All clear", icon: mode == .notifications ? "bell" : "checkmark.circle", message: mode == .notifications ? "Add a notification to schedule an alert. Tasks and reminders stay silent." : completedScope ? "Tasks completed today and delayed tasks appear here so you can bring them back." : search.isEmpty ? "Add a task or import your Apple Reminders." : "No tasks match your search.")
+            HippoEmptyState(title: mode == .notifications ? "No notifications yet" : completedScope ? "Nothing done or delayed" : "All clear", icon: mode == .notifications ? "bell" : "checkmark.circle", message: mode == .notifications ? "Add a notification to schedule an alert. Tasks with a time also send alerts; all-day tasks stay silent." : completedScope ? "Tasks completed today and delayed tasks appear here so you can bring them back." : search.isEmpty ? "Add a task or import your Apple Reminders." : "No tasks match your search.")
             if mode == .tasks && !store.reminders.contains(where: { !$0.isNotification }) {
                 Button("Import Apple Reminders…", systemImage: "square.and.arrow.down") { importing = true }.padding(.bottom, 12)
             }

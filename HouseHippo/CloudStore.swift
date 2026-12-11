@@ -567,8 +567,30 @@ import CryptoKit
         try put(encoder.encode(item), key: key)
     }
 
-    func moneyEntries() throws -> [MoneyEntry] {
+    private func allMoneyEntries() throws -> [MoneyEntry] {
         MoneyEntry.ordered(try waitingValues(MoneyEntry.self, prefix: "borrowing.money.").filter { $0.deletedAt == nil })
+    }
+    func moneyEntries() throws -> [MoneyEntry] {
+        try allMoneyEntries().filter { !$0.isPlannedPayment }
+    }
+    func budgetedMoneyPayments() throws -> [MoneyEntry] {
+        try allMoneyEntries().filter { $0.budgetDay != nil }
+    }
+    func saveBudgetedMoneyPayment(_ payment: MoneyEntry, replacing original: MoneyEntry? = nil) throws {
+        let entries = try allMoneyEntries()
+        guard entries.first(where: { $0.id == payment.id }) == original else {
+            throw NSError(domain: "HouseHippo", code: 1, userInfo: [NSLocalizedDescriptionKey: "This payment changed. Reopen it and try again."])
+        }
+        if payment.deletedAt == nil {
+            let others = entries.filter { $0.person == payment.person && $0.id != payment.id }
+            let balance = MoneyEntry.balance(others.filter { !$0.isPlannedPayment })
+            let reserved = payment.isPlannedPayment
+                ? MoneyEntry.balance(others.filter(\.isPlannedPayment)) : 0
+            guard payment.cents > 0, balance < 0, payment.cents <= -balance - reserved else {
+                throw NSError(domain: "HouseHippo", code: 1, userInfo: [NSLocalizedDescriptionKey: "This payment exceeds the available amount owed in Finances."])
+            }
+        }
+        try saveMoneyEntry(payment)
     }
     func saveMoneyEntry(_ entry: MoneyEntry) throws {
         let key = "borrowing.money." + entry.id.uuidString

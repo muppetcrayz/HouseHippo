@@ -178,6 +178,9 @@ final class TaskAndSyncTests: XCTestCase {
         task.enabled = true; task.completed = true
         XCTAssertFalse(task.shouldNotify)
         task.completed = false; task.kind = .task
+        task.allDay = false
+        XCTAssertTrue(task.shouldNotify)
+        task.allDay = true
         XCTAssertFalse(task.shouldNotify)
     }
 

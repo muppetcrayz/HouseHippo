@@ -103,6 +103,27 @@ import CoreData
         }
     }
 
+    func testBudgetedPaymentPostsToExistingOwedBalanceAndCanBeUndone() throws {
+        try withStore { cloud, _, _ in
+            let debt = MoneyEntry(person: "Dad", title: "Loan", day: "2026-12-01", cents: -300000)
+            try cloud.saveMoneyEntry(debt)
+            let planned = MoneyEntry(person: "Dad", title: "Payment", day: "2026-12-11", cents: 20000, budgetDay: "2026-12-11")
+            try cloud.saveBudgetedMoneyPayment(planned)
+            XCTAssertEqual(try cloud.moneyEntries(), [debt])
+            XCTAssertEqual(try cloud.budgetedMoneyPayments(), [planned])
+            let tooMuch = MoneyEntry(person: "Dad", title: "Payment", day: "2026-12-25", cents: 280001, budgetDay: "2026-12-25")
+            XCTAssertThrowsError(try cloud.saveBudgetedMoneyPayment(tooMuch))
+            var paid = planned
+            paid.paidAt = Date()
+            try cloud.saveBudgetedMoneyPayment(paid, replacing: planned)
+            XCTAssertEqual(MoneyEntry.balance(try cloud.moneyEntries()), -280000)
+            XCTAssertThrowsError(try cloud.saveBudgetedMoneyPayment(paid, replacing: planned))
+            try cloud.saveBudgetedMoneyPayment(planned, replacing: paid)
+            XCTAssertEqual(try cloud.moneyEntries(), [debt])
+            XCTAssertEqual(try cloud.budgetedMoneyPayments(), [planned])
+        }
+    }
+
     func testPayPeriodSettingsAndOverdraftPersist() throws {
         try withStore { cloud, directory, defaults in
             XCTAssertEqual(try cloud.payPeriodDays(), 14)

@@ -45,6 +45,8 @@ In Xcode, select **HouseHippoTests** or **HouseHippoUITests** and choose **Produ
 
 Private backups, databases, build archives, and signing credentials are excluded by `.gitignore`.
 
+Tasks with a specific time send a HouseHippo notification at their due time on iPhone/iPad. All-day and flexible tasks stay silent. Delaying a task moves its alert to the delayed time; completing a repeating task schedules its next due alert. Open HouseHippo after updating to refresh scheduled alerts.
+
 Notifications use the **For** assignment: Sage and Dan receive only their own alerts; **Shared** alerts go to both. Set the correct person on each device's Dashboard. New notifications default to that person. Existing shared notifications keep their assignment; edit **For** to make them personal. After updating, open HouseHippo on both iPhones to replace previously queued alerts.
 
 Tasks with an **Every N** interval repeat from completion. For example, completing an every-7-days task on Wednesday makes it due the following Wednesday, even if it was originally due Monday. All-day tasks stay all day. Weekday schedules, fixed monthly schedules, and notifications keep their calendar cadence.

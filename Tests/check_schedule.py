@@ -23,6 +23,7 @@ do {
     precondition(!alert.shouldNotify(on: .me) && !alert.shouldNotify(on: .husband))
     alert.enabled = true
     alert.kind = .task
+    alert.allDay = true
     precondition(!alert.shouldNotify(on: .me) && !alert.shouldNotify(on: .husband))
 }
 print("Recipient checks passed: personal alerts stay assigned; shared alerts reach both; tasks and paused alerts stay silent.")
@@ -66,6 +67,7 @@ print("Flexible month checks passed: due month, grace period, quarterly repeats,
 '''
 checks += r'''
 var silent = Reminder(title: "Silent task", message: "", date: Date(), frequency: .daily)
+silent.allDay = true
 precondition(!silent.shouldNotify)
 let legacyData = try JSONEncoder().encode(silent)
 let legacy = try JSONDecoder().decode(Reminder.self, from: legacyData)
@@ -79,7 +81,21 @@ precondition(!silent.shouldNotify)
 silent.enabled = true
 silent.completed = true
 precondition(!silent.shouldNotify)
-print("Notification separation checks passed: legacy and explicit tasks stay silent; only active notifications send alerts.")
+silent.completed = false
+silent.kind = .task
+silent.allDay = false
+precondition(silent.shouldNotify)
+silent.hasDueDate = false
+precondition(!silent.shouldNotify)
+silent.hasDueDate = true
+silent.frequency = .anytime
+precondition(!silent.shouldNotify)
+silent.frequency = .flexible
+precondition(!silent.shouldNotify)
+silent.frequency = .daily
+silent.deletedAt = Date()
+precondition(!silent.shouldNotify)
+print("Notification eligibility checks passed: timed tasks alert; all-day, undated, flexible, completed and deleted tasks stay silent.")
 '''
 checks += r'''
 let nov5 = calendar.date(from: DateComponents(year: 2030, month: 11, day: 5))!

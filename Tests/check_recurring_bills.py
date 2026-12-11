@@ -131,6 +131,17 @@ checks = r'''
         first.billsSnapshotCents = 15000
         amounts = PayPeriodBudget.priorAmounts(before: nextStart, schedule: schedule, saved: [first], bills: [], payments: [])
         precondition(amounts.overdraft == 12500) // Historical costs survive later bill edits/payment.
+        var dad = MoneyEntry(person: "Dad", title: "Payment", day: "2026-12-11", cents: 20000, budgetDay: "2026-12-11")
+        let boss = MoneyEntry(person: "Boss", title: "Payment", day: "2026-12-25", cents: 2000, budgetDay: "2026-12-25")
+        precondition(dad.isPlannedPayment)
+        precondition(MoneyEntry.budgetedPayments([dad, boss], from: firstStart, to: nextStart) == 20000)
+        dad.paidAt = firstStart
+        dad.day = "2026-12-12"
+        precondition(!dad.isPlannedPayment)
+        precondition(MoneyEntry.budgetedPayments([dad, boss], from: firstStart, to: nextStart) == 20000)
+        precondition(MoneyEntry.budgetedPayments([dad, boss], from: nextStart, to: date("2027-01-01")) == 2000)
+        let funds = PayPeriodBudget.priorAmounts(before: nextStart, schedule: schedule, saved: [first], bills: [], payments: [], owedPayments: [dad, boss])
+        precondition(funds.overdraft == 32500)
         var expired = RecurringBill(title: "Old", cents: 100, day: "2020-01-01")
         expired.until = "2026-10-31"
         precondition(!expired.isActiveInBudgetYear)

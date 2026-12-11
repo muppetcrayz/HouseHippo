@@ -814,6 +814,8 @@ private struct MoneyLedgerSection: View {
     @State private var editing: MoneyEntry?
     @State private var importing = false
     @State private var payment: MoneyPayment?
+    @State private var plannedPayments: [MoneyEntry] = []
+    @State private var planning: PersonDebtPaymentDraft?
     @State private var showSettled = false
     @State private var issue: String?
     private var people: [String] { Array(Set(entries.map(\.person))).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
@@ -863,6 +865,13 @@ private struct MoneyLedgerSection: View {
                                 payment = MoneyPayment(person: person, balance: balance)
                             }
                         }
+                        if balance < 0 {
+                            let reserved = MoneyEntry.balance(plannedPayments.filter { $0.person == person && $0.isPlannedPayment })
+                            let available = max(0, -balance - reserved)
+                            Button("Plan in Budget", systemImage: "calendar") {
+                                planning = PersonDebtPaymentDraft(person: person, day: MoneyEntry.dayString(Date()), available: available)
+                            }.disabled(available == 0)
+                        }
                         DisclosureGroup("\(ledger.count) entries · view or edit") {
                             ForEach(MoneyEntry.ordered(ledger)) { entry in
                                 Button { editing = entry } label: {
@@ -875,7 +884,7 @@ private struct MoneyLedgerSection: View {
                                         Text(MoneyEntry.money(entry.cents, signed: true)).monospacedDigit()
                                             .foregroundStyle(entry.cents < 0 ? Color.orange : Color.teal)
                                     }.padding(.vertical, 6).contentShape(Rectangle())
-                                }.buttonStyle(.plain)
+                                }.buttonStyle(.plain).disabled(entry.budgetDay != nil)
                                 Divider()
                             }
                         }
@@ -890,6 +899,7 @@ private struct MoneyLedgerSection: View {
             MoneyEntryEditor(entry: MoneyEntry(person: payment.person, title: "Payment", day: MoneyEntry.dayString(Date()), cents: 0), people: people, paymentBalance: payment.balance)
                 .frame(minWidth: 320, minHeight: 400)
         }
+        .sheet(item: $planning) { PersonDebtPaymentEditor(draft: $0).hippoFinanceSheet(width: 520, height: 420) }
         .sheet(isPresented: $importing) { MoneyListImporter(people: people).frame(minWidth: 340, minHeight: 480) }
         .alert("Owed", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
             Button("OK") { issue = nil }
@@ -901,7 +911,10 @@ private struct MoneyLedgerSection: View {
         Text("Net: \(MoneyEntry.money(balances.reduce(0, +), signed: true))").bold()
     }
     private func reload() {
-        do { entries = try cloud.moneyEntries() } catch { issue = error.localizedDescription }
+        do {
+            entries = try cloud.moneyEntries()
+            plannedPayments = try cloud.budgetedMoneyPayments()
+        } catch { issue = error.localizedDescription }
     }
     private func copy(_ text: String) {
         #if os(macOS)
@@ -1210,6 +1223,9 @@ private struct PaymentDueEditor: View {
 struct RecurringBillsView: View {
     @ObservedObject private var cloud = CloudStore.shared
     @State private var bills: [RecurringBill] = []
+    @State private var ledgerEntries: [MoneyEntry] = []
+    @State private var owedPayments: [MoneyEntry] = []
+    @State private var editingInstallment: PersonDebtPaymentDraft?
     @State private var oneOff: [PaymentDue] = []
     @State private var anchor = Calendar.current.startOfDay(for: Date())
     @State private var configuration = HouseholdConfiguration()
@@ -1263,6 +1279,9 @@ struct RecurringBillsView: View {
     private var carriedRecurring: [PaymentDue] { oneOff.filter { $0.isCarriedRecurringBill(inPeriodStarting: start) } }
     private var billTotal: Int { totalBills(from: start, to: end, budget: budget ?? PayPeriodBudget(startDay: MoneyEntry.dayString(start))) }
 
+    private var owedTotal: Int { MoneyEntry.budgetedPayments(owedPayments, from: start, to: end) }
+    private var committedTotal: Int { billTotal + owedTotal }
+
     var body: some View {
         HippoCanvas {
             HippoPageHeader(title: "Budget", summary: Text("Recurring bills & pay periods · recurring bills assumed paid")) { EmptyView() }
@@ -1293,7 +1312,7 @@ struct RecurringBillsView: View {
                 Text("Recurring: \(MoneyEntry.money(occurrences.filter { !isDeferred(billKey($0.bill, $0.date)) }.reduce(0) { $0 + $1.bill.cents }))")
                 Text("Unpaid one-off bills: \(MoneyEntry.money(periodOneOff.filter { !isDeferred(paymentKey($0)) }.reduce(0) { $0 + $1.cents }))")
                 Text("Unpaid recurring bills carried forward: \(MoneyEntry.money(carriedRecurring.filter { !isDeferred(paymentKey($0)) }.reduce(0) { $0 + $1.cents }))")
-                Text("Total to budget: \(MoneyEntry.money(billTotal + (budget?.overdraftCents ?? 0)))").font(.title2.bold())
+                Text("Total to budget: \(MoneyEntry.money(committedTotal + (budget?.overdraftCents ?? 0)))").font(.title2.bold())
                 Text("Includes the start date through the day before the next period. Unpaid bills from earlier periods remain included until marked paid. Choose Pay later to release a bill’s money in this period and keep the bill due in the next period.").font(.callout).foregroundStyle(.secondary)
                 ForEach(Array(occurrences.enumerated()), id: \.offset) { _, item in
                     HStack {
@@ -1331,6 +1350,7 @@ struct RecurringBillsView: View {
                 if occurrences.isEmpty && periodOneOff.isEmpty && carriedRecurring.isEmpty { Text("No bills in this pay period.").foregroundStyle(.secondary) }
             }.padding().hippoCard()
             budgetSummary
+            personDebtSection
             Text("Active Recurring Bills").font(.title2.bold())
             Text("Budget window: " + configuration.budgetStart.formatted(date: .abbreviated, time: .omitted) + " – " + calendar.date(byAdding: .day, value: -1, to: configuration.budgetEnd)!.formatted(date: .abbreviated, time: .omitted) + ". Change this in Household Settings.").font(.callout).foregroundStyle(.secondary)
             if bills.isEmpty { Text("Add bills or import your Google Calendar .ics export.").foregroundStyle(.secondary) }
@@ -1350,11 +1370,82 @@ struct RecurringBillsView: View {
         .task { reload() }
         .onChange(of: cloud.revision) { _, _ in reload() }
         .onChange(of: start) { _, _ in updateOccurrences(); loadBudget() }
-        .sheet(item: $editingBudget) { PayPeriodBudgetEditor(budget: $0, billsCents: billTotal, priorCarryoverCents: priorCarryoverCents, automaticOverdraft: automaticOverdraft).hippoFinanceSheet(width: 680, height: 720) }
+        .sheet(item: $editingBudget) { PayPeriodBudgetEditor(budget: $0, billsCents: billTotal, owedCents: owedTotal, priorCarryoverCents: priorCarryoverCents, automaticOverdraft: automaticOverdraft).hippoFinanceSheet(width: 680, height: 720) }
+        .sheet(item: $editingInstallment) { PersonDebtPaymentEditor(draft: $0).hippoFinanceSheet(width: 520, height: 420) }
         .sheet(item: $editing) { RecurringBillEditor(bill: $0).hippoFinanceSheet(width: 580, height: 650) }
         .sheet(isPresented: $importing) { RecurringBillImporter().hippoFinanceSheet(width: 680, height: 720) }
         .alert("Recurring bills", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) { Button("OK") { issue = nil } } message: { Text(issue ?? "") }
     }
+    private var owedPeople: [String] {
+        let balances = Dictionary(grouping: ledgerEntries, by: \.person).mapValues(MoneyEntry.balance)
+        let pending = owedPayments.filter(\.isPlannedPayment).map(\.person)
+        return Set(balances.filter { $0.value < 0 }.keys).union(pending).sorted {
+            $0.localizedStandardCompare($1) == .orderedAscending
+        }
+    }
+
+    private var personDebtSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Money Owed to People").font(.title2.bold())
+            if owedPeople.isEmpty {
+                Text("Amounts you owe in Finances → Owed appear here.").foregroundStyle(.secondary)
+            }
+            ForEach(owedPeople, id: \.self) { person in
+                let balance = max(0, -MoneyEntry.balance(ledgerEntries.filter { $0.person == person }))
+                let pending = owedPayments.filter { $0.person == person && $0.isPlannedPayment }
+                let available = max(0, balance - MoneyEntry.balance(pending))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(person).font(.headline)
+                        Spacer()
+                        Text("\(MoneyEntry.money(balance)) owed")
+                    }
+                    HStack {
+                        Text("\(MoneyEntry.money(available)) left to plan").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Plan payment") {
+                            editingInstallment = PersonDebtPaymentDraft(person: person, day: MoneyEntry.dayString(start), available: available)
+                        }.disabled(available == 0)
+                    }
+                    ForEach(pending.sorted { ($0.budgetDay ?? "") < ($1.budgetDay ?? "") }) { payment in
+                        HStack {
+                            Button("\(MoneyEntry.money(payment.cents)) · \(payment.budgetDay ?? payment.day)") {
+                                editingInstallment = PersonDebtPaymentDraft(
+                                    person: person, day: payment.budgetDay ?? payment.day,
+                                    available: max(0, balance - MoneyEntry.balance(pending.filter { $0.id != payment.id })),
+                                    installment: payment
+                                )
+                            }
+                            Spacer()
+                            Button("Mark paid") { setPersonPaymentPaid(payment, paid: true) }
+                        }
+                    }
+                }
+                Divider()
+            }
+            if owedPayments.contains(where: { $0.paidAt != nil }) {
+                DisclosureGroup("Paid") {
+                    ForEach(owedPayments.filter { $0.paidAt != nil }) { payment in
+                        HStack {
+                            Text("\(payment.person) · \(MoneyEntry.money(payment.cents))")
+                            if let date = payment.paidAt { Text(date, style: .date).foregroundStyle(.secondary) }
+                            Spacer()
+                            Button("Undo paid") { setPersonPaymentPaid(payment, paid: false) }
+                        }
+                    }
+                }
+            }
+        }.padding().hippoCard()
+    }
+
+    private func setPersonPaymentPaid(_ payment: MoneyEntry, paid: Bool) {
+        var updated = payment
+        updated.paidAt = paid ? Date() : nil
+        updated.day = paid ? MoneyEntry.dayString(Date()) : payment.budgetDay ?? payment.day
+        do { try cloud.saveBudgetedMoneyPayment(updated, replacing: payment); reload() }
+        catch { issue = error.localizedDescription }
+    }
+
     private var budgetSummary: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -1374,18 +1465,19 @@ struct RecurringBillsView: View {
                 budgetLine("Extra from previous paycheck", cents: budget.includePriorCarryover ? priorCarryoverCents : 0)
                 budgetLine("Total income", cents: budget.totalIncomeCents(priorCarryoverCents: priorCarryoverCents))
                 budgetLine("Bills (automatic)", cents: -billTotal)
+                budgetLine("Payments to people", cents: -owedTotal)
                 budgetLine("Overdraft from previous period", cents: -(budget.overdraftCents ?? 0))
                 budgetLine("Additional to debt", cents: -budget.additionalDebtCents)
                 budgetLine("Investments", cents: -budget.investmentCents)
                 budgetLine("Savings", cents: -budget.savingsCents)
                 budgetLine("Extra for next paycheck", cents: -budget.carryoverCents)
                 budgetLine("Extra spending allowance", cents: budget.extraSpendingCents ?? 0)
-                budgetLine("Overdraft going to next period", cents: budget.nextOverdraftCents(billsCents: billTotal, priorCarryoverCents: priorCarryoverCents))
+                budgetLine("Overdraft going to next period", cents: budget.nextOverdraftCents(billsCents: committedTotal, priorCarryoverCents: priorCarryoverCents))
                 Divider()
-                budgetLine("Free spending", cents: budget.freeSpendingCents(billsCents: billTotal, priorCarryoverCents: priorCarryoverCents)).font(.headline)
+                budgetLine("Free spending", cents: budget.freeSpendingCents(billsCents: committedTotal, priorCarryoverCents: priorCarryoverCents)).font(.headline)
                 if budget.incomeCents == nil { Text("Add paycheck amounts or hours to calculate income and free spending.").foregroundStyle(.secondary) }
                 if !budget.notes.isEmpty { Text(budget.notes).font(.callout) }
-                Text("Income − bills − overdraft − extra debt − investments − savings − extra for next paycheck. Each pay period has its own saved inputs.").font(.callout).foregroundStyle(.secondary)
+                Text("Income − bills − payments to people − overdraft − extra debt − investments − savings − extra for next paycheck. Each pay period has its own saved inputs.").font(.callout).foregroundStyle(.secondary)
             }
         }.padding().hippoCard()
     }
@@ -1397,7 +1489,7 @@ struct RecurringBillsView: View {
         do {
             var loaded = try cloud.payPeriodBudget(startDay: MoneyEntry.dayString(start)) ?? cloud.newPayPeriodBudget(startDay: MoneyEntry.dayString(start))
             let saved = try cloud.savedPayPeriodBudgets()
-            let amounts = PayPeriodBudget.priorAmounts(before: start, schedule: schedule, saved: saved, bills: bills, payments: oneOff)
+            let amounts = PayPeriodBudget.priorAmounts(before: start, schedule: schedule, saved: saved, bills: bills, payments: oneOff, owedPayments: owedPayments)
             automaticOverdraft = amounts.overdraft
             priorCarryoverCents = amounts.carryover
             loaded.overdraftCents = loaded.overdraftCents ?? amounts.overdraft
@@ -1409,6 +1501,8 @@ struct RecurringBillsView: View {
     private func reload() {
         do {
             bills = try cloud.recurringBills(); oneOff = try cloud.paymentsDue()
+            ledgerEntries = try cloud.moneyEntries()
+            owedPayments = try cloud.budgetedMoneyPayments()
             configuration = try cloud.householdConfiguration()
             periodDays = try cloud.payPeriodDays()
             scheduleChanges = try cloud.payScheduleChanges()
@@ -1416,6 +1510,71 @@ struct RecurringBillsView: View {
             updateOccurrences()
             loadBudget()
         } catch { issue = error.localizedDescription }
+    }
+}
+
+private struct PersonDebtPaymentDraft: Identifiable {
+    var id: String { installment?.id.uuidString ?? person }
+    let person: String
+    let day: String
+    let available: Int
+    var installment: MoneyEntry?
+}
+
+private struct PersonDebtPaymentEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let draft: PersonDebtPaymentDraft
+    @State private var date = Date()
+    @State private var amount = ""
+    @State private var issue: String?
+    @State private var confirmingRemoval = false
+
+    private var available: Int { draft.available }
+    private var valid: Bool { MoneyEntry.amount(amount).map { $0 > 0 && $0 <= available } == true }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                LabeledContent("Pay to", value: draft.person)
+                LabeledContent("Available to plan", value: MoneyEntry.money(available))
+                HippoField("Payment amount ($)", text: $amount, prompt: "0.00")
+                DatePicker("Budget this payment on", selection: $date, displayedComponents: .date)
+                Text("This amount comes out of free spending in the pay period that includes this date.")
+                    .foregroundStyle(.secondary)
+                if draft.installment != nil {
+                    Button("Remove planned payment", role: .destructive) { confirmingRemoval = true }
+                }
+                if let issue { Text(issue).foregroundStyle(.red) }
+            }.hippoForm()
+            .navigationTitle(draft.installment == nil ? "Plan Payment" : "Edit Planned Payment")
+            .onAppear {
+                date = MoneyEntry(person: "", title: "", day: draft.day, cents: 0).date
+                if let installment = draft.installment {
+                    amount = String(format: "%.2f", Double(installment.cents) / 100)
+                }
+            }
+            .confirmationDialog("Remove this planned payment?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
+                Button("Remove payment", role: .destructive) { save(removing: true) }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(!valid) }
+            }
+        }
+    }
+
+    private func save(removing: Bool = false) {
+        var payment = draft.installment ?? MoneyEntry(person: draft.person, title: "Payment", day: draft.day, cents: 0)
+        if removing {
+            payment.deletedAt = Date()
+        } else {
+            guard valid, let cents = MoneyEntry.amount(amount) else { return }
+            payment.cents = cents
+            payment.day = MoneyEntry.dayString(date)
+            payment.budgetDay = payment.day
+        }
+        do { try CloudStore.shared.saveBudgetedMoneyPayment(payment, replacing: draft.installment); dismiss() }
+        catch { issue = error.localizedDescription }
     }
 }
 
@@ -1583,6 +1742,7 @@ private struct PayPeriodBudgetEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var budget: PayPeriodBudget
     let billsCents: Int
+    let owedCents: Int
     let priorCarryoverCents: Int
     let automaticOverdraft: Int
     @State private var automatic = true
@@ -1624,6 +1784,7 @@ private struct PayPeriodBudgetEditor: View {
                 }
                 Section("Budget Allocations ($)") {
                     LabeledContent("Bills (automatic)", value: MoneyEntry.money(billsCents))
+                    LabeledContent("Payments to people", value: MoneyEntry.money(owedCents))
                     HippoField("Additional to debt", text: $debt, prompt: "0.00")
                     HippoField("Investments", text: $investments, prompt: "0.00")
                     HippoField("Savings", text: $savings, prompt: "0.00")
@@ -1640,9 +1801,9 @@ private struct PayPeriodBudgetEditor: View {
                 }
                 Section("Budget Preview") {
                     if let preview {
-                        LabeledContent("Overdraft going to next period", value: MoneyEntry.money(preview.nextOverdraftCents(billsCents: billsCents, priorCarryoverCents: priorCarryoverCents)))
+                        LabeledContent("Overdraft going to next period", value: MoneyEntry.money(preview.nextOverdraftCents(billsCents: billsCents + owedCents, priorCarryoverCents: priorCarryoverCents)))
                         LabeledContent("Income", value: preview.totalIncomeCents(priorCarryoverCents: priorCarryoverCents).map { MoneyEntry.money($0) } ?? "Add income")
-                        LabeledContent("Free spending", value: preview.freeSpendingCents(billsCents: billsCents, priorCarryoverCents: priorCarryoverCents).map { MoneyEntry.money($0) } ?? "Add income")
+                        LabeledContent("Free spending", value: preview.freeSpendingCents(billsCents: billsCents + owedCents, priorCarryoverCents: priorCarryoverCents).map { MoneyEntry.money($0) } ?? "Add income")
                     } else { Text("Complete each income entry and use valid dollar amounts for all allocations.").foregroundStyle(.secondary) }
                     Text("Estimated income uses the take-home percentages in Household Settings, not a payroll tax calculation. Replace estimates with actual amounts when available. Totals sum unrounded estimates before rounding to cents.").font(.callout).foregroundStyle(.secondary)
                 }

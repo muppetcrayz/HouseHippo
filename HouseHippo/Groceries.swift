@@ -35,7 +35,7 @@ struct GroceryView: View {
                     if !group.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 6) {
-                                Text(category.rawValue).font(.subheadline.bold()).foregroundStyle(.teal)
+                                Text(category.rawValue).font(.subheadline.bold()).foregroundStyle(.tint)
                                 Text(group.count, format: .number).font(.caption).foregroundStyle(.secondary)
                             }.padding(.bottom, 2)
                             ForEach(Array(group.enumerated()), id: \.element.id) { index, item in
@@ -72,7 +72,7 @@ struct GroceryView: View {
             Button {
                 var updated = item; updated.checked.toggle()
                 do { try cloud.saveGrocery(updated) } catch { issue = error.localizedDescription }
-            } label: { Image(systemName: item.checked ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(.teal).frame(width: 32, height: 44).contentShape(Rectangle()) }
+            } label: { Image(systemName: item.checked ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(.tint).frame(width: 32, height: 44).contentShape(Rectangle()) }
                 .buttonStyle(.plain).accessibilityLabel(item.checked ? "Uncheck " + item.name : "Check off " + item.name)
             Button { editing = item } label: {
                 Text(item.name).strikethrough(item.checked).foregroundStyle(item.checked ? .secondary : .primary)

@@ -26,7 +26,7 @@ struct InventoryHome: View {
                     NavigationLink { InventoryCollectionView(collection: collection) } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Image(systemName: "archivebox").foregroundStyle(.teal)
+                                Image(systemName: "archivebox").foregroundStyle(.tint)
                                 Text(collection.name).font(.headline).foregroundStyle(.primary)
                                 Spacer(minLength: 4)
                                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
@@ -191,7 +191,7 @@ struct InventoryCollectionView: View {
                             .clipShape(RoundedRectangle(cornerRadius: HippoLayout.cornerRadius))
                             .overlay { RoundedRectangle(cornerRadius: HippoLayout.cornerRadius).strokeBorder(Color.primary.opacity(0.08)) }
                     }
-                }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(HippoLayout.canvas)
+                }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).hippoCanvasBackground()
             } else {
                 HippoCanvas {
                     header
@@ -263,7 +263,7 @@ struct InventoryCollectionView: View {
                     Text("\(collection.fields[index]): \(record.values[index])").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 if details.count > 3 {
-                    Text("+\(details.count - 3) more fields").font(.caption).foregroundStyle(.teal)
+                    Text("+\(details.count - 3) more fields").font(.caption).foregroundStyle(.tint)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(14).hippoCard()
         }.buttonStyle(.plain)

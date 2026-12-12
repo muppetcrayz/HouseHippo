@@ -14,6 +14,7 @@ A native SwiftUI app for household tasks, meal planning, and groceries on iOS 17
 - Notes containing only a flat, plain bullet or numbered list support random picks without replacement within each picker session. After every entry has been drawn, choose Start over to begin another round. Picking keeps every item; change the list by editing and saving the whole note.
 - Weekly dinner planning and a categorized grocery checklist.
 - Household search across tasks, notes, Life Management, finances, inventory, groceries, and dinners.
+- Optional themes (Classic, Soft, Warm, Forest) and a Light, Dark, or Match System mode, chosen under **More → Appearance** on iPhone and iPad, or **HouseHippo → Settings… → Appearance** on the Mac. Each device keeps its own choice; Classic with Match System is the default.
 - iCloud syncing and household sharing.
 - Tasks are filed in Apple Reminders lists, so HouseHippo needs Reminders access on each device to create or edit tasks. Optional two-way syncing with Apple Reminders runs through one configured Mac. Flexible tasks stay in HouseHippo.
 

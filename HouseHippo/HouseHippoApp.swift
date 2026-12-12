@@ -1413,7 +1413,17 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Ob
         }
         #endif
         #if os(macOS)
-        Settings { AppSettingsView() }
+        // HouseHippo > Settings… (Command-comma): household settings, plus this Mac's own Appearance choices.
+        Settings {
+            TabView {
+                AppSettingsView().tabItem { Label("General", systemImage: "gearshape") }
+                HippoAppearanceSettings().formStyle(.grouped)
+                    .frame(width: 440, height: 520)
+                    .tabItem { Label("Appearance", systemImage: "paintpalette") }
+            }
+            .defaultAppStorage(HouseHippoRuntime.defaults)
+            .hippoThemeRoot()
+        }
         #endif
     }
 }
@@ -1442,6 +1452,7 @@ enum BackgroundRefresh {
 #endif
 
 struct HouseHippoHome: View {
+    @Environment(\.hippoTheme) private var theme
     @ObservedObject private var notificationDelegate = NotificationDelegate.shared
     @EnvironmentObject private var store: ReminderStore
     @AppStorage("househippo.person") private var person = Reminder.Owner.me.rawValue
@@ -1456,13 +1467,13 @@ struct HouseHippoHome: View {
             NavigationSplitView {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 10) {
-                        Image(systemName: "pawprint.fill").font(.title2).foregroundStyle(.teal)
+                        Image(systemName: "pawprint.fill").font(.title2).foregroundStyle(.tint)
                         Text("HouseHippo").font(.title3.bold())
                         Spacer(minLength: 0)
                         // A header button keeps the sidebar list short enough for small windows.
                         Button { selectedTab = 16 } label: {
                             Image(systemName: "magnifyingglass").font(.title3)
-                                .foregroundStyle(selectedTab == 16 ? Color.teal : Color.secondary)
+                                .foregroundStyle(selectedTab == 16 ? theme.accent : Color.secondary)
                         }
                         .buttonStyle(.borderless)
                         .keyboardShortcut("f", modifiers: [.command, .shift])
@@ -1511,22 +1522,12 @@ struct HouseHippoHome: View {
             TaskList(scope: $taskScope, completedTasksRequest: completedTasksRequest, mode: .tasks).tabItem { Label("Tasks", systemImage: "checklist") }.tag(1)
             HomeDashboard(navigate: { selectedTab = $0 }).tabItem { Label("Dashboard", systemImage: "house") }.tag(2)
             MealsView().tabItem { Label("Meals", systemImage: "fork.knife") }.tag(5)
-            NavigationStack { HouseholdSearchView() }.tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(16)
-            NavigationStack { WaitingForView() }.tabItem { Label("Waiting For", systemImage: "clock") }.tag(6)
-            NavigationStack { ChecklistsView() }.tabItem { Label("Checklists", systemImage: "list.bullet.clipboard") }.tag(13)
-            NavigationStack { InboxView() }.tabItem { Label("Inbox", systemImage: "tray") }.tag(14)
-            NavigationStack { HouseholdReviewView() }.tabItem { Label("Weekly Review", systemImage: "calendar.badge.checkmark") }.tag(15)
-            NavigationStack { BorrowingLendingView() }.tabItem { Label("Borrowing & Lending", systemImage: "arrow.left.arrow.right") }.tag(7)
-            NavigationStack { LastTimeView() }.tabItem { Label("Last Time", systemImage: "calendar.badge.clock") }.tag(8)
-            InventoryView().tabItem { Label("Inventory", systemImage: "archivebox") }.tag(9)
-            NavigationStack { FinancesView() }.tabItem { Label("Finances", systemImage: "creditcard") }.tag(10)
-            NavigationStack { RecurringBillsView() }.tabItem { Label("Budget", systemImage: "chart.pie") }.tag(12)
-            NavigationStack { NotesHome() }.tabItem { Label("Notes", systemImage: "note.text") }.tag(11)
-            AppSettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(17)
+            // HouseHippo's own More page instead of the system one, so it follows the chosen theme.
+            NavigationStack { HippoMorePage() }.tabItem { Label("More", systemImage: "ellipsis") }.tag(18)
         }
             #endif
         }
-        .tint(.teal)
+        .hippoThemeRoot()
         .onChange(of: household.revision) { _, _ in household.refreshHouseholdConfigurationCache() }
         .onChange(of: person) { _, _ in Task { await store.refresh() } }
         .alert("HouseHippo", isPresented: Binding(get: { store.error != nil || store.transferStatus != nil || notificationDelegate.openError != nil }, set: { if !$0 { store.error = nil; store.transferStatus = nil; notificationDelegate.openError = nil } })) {
@@ -1541,8 +1542,45 @@ struct HouseHippoHome: View {
 
 }
 
+#if os(iOS)
+/// The iPhone and iPad More tab: the same plain list the system More page showed, in the same order,
+/// drawn by HouseHippo so its background follows the theme. Classic looks as it did before.
+struct HippoMorePage: View {
+    var body: some View {
+        List {
+            // Group applies the clear row background to every row, letting the theme canvas show through.
+            Group {
+                NavigationLink { HouseholdSearchView() } label: { Label("Search", systemImage: "magnifyingglass") }
+                NavigationLink { WaitingForView() } label: { Label("Waiting For", systemImage: "clock") }
+                NavigationLink { ChecklistsView() } label: { Label("Checklists", systemImage: "list.bullet.clipboard") }
+                NavigationLink { InboxView() } label: { Label("Inbox", systemImage: "tray") }
+                NavigationLink { HouseholdReviewView() } label: { Label("Weekly Review", systemImage: "calendar.badge.checkmark") }
+                NavigationLink { BorrowingLendingView() } label: { Label("Borrowing & Lending", systemImage: "arrow.left.arrow.right") }
+                NavigationLink { LastTimeView() } label: { Label("Last Time", systemImage: "calendar.badge.clock") }
+                NavigationLink { InventoryHome() } label: { Label("Inventory", systemImage: "archivebox") }
+                NavigationLink { FinancesView() } label: { Label("Finances", systemImage: "creditcard") }
+                NavigationLink { RecurringBillsView() } label: { Label("Budget", systemImage: "chart.pie") }
+                NavigationLink { NotesHome() } label: { Label("Notes", systemImage: "note.text") }
+                NavigationLink { AppSettingsContent() } label: { Label("Settings", systemImage: "gearshape") }
+                NavigationLink { HippoAppearanceSettings() } label: { Label("Appearance", systemImage: "paintpalette") }
+            }
+            .listRowBackground(Color.clear)
+        }
+        .listStyle(.plain)
+        .symbolVariant(.fill) // The system More list showed filled icons.
+        .scrollContentBackground(.hidden)
+        .hippoCanvasBackground()
+        .environment(\.defaultMinListRowHeight, 52)
+        .navigationTitle("More")
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier("more-page")
+    }
+}
+#endif
+
 enum TaskMode { case tasks, notifications }
 struct TaskList: View {
+    @Environment(\.hippoTheme) private var theme
     @EnvironmentObject private var store: ReminderStore
     @AppStorage("househippo.tasks.ownerFilter") private var ownerFilter = "All"
     @State private var search = ""
@@ -1583,7 +1621,7 @@ struct TaskList: View {
                 else if mode == .notifications {
                     VStack(alignment: .leading, spacing: 12) {
                         HippoSectionHeader("Your Notifications", icon: "bell", count: tasks.count)
-                        HippoGrid { ForEach(tasks) { card($0, accent: .teal) } }
+                        HippoGrid { ForEach(tasks) { card($0, accent: theme.accent) } }
                     }
                 } else {
                     HippoGrid(minimum: 380, spacing: 28) {
@@ -1591,7 +1629,7 @@ struct TaskList: View {
                             board("Done Today", icon: "checkmark.circle", accent: .green, groups: [("", tasks.filter { $0.wasCompletedToday(at: now) && !$0.isDelayed(at: now) })])
                             board("Delayed", icon: "calendar.badge.clock", accent: .orange, groups: [("", tasks.filter { $0.isDelayed(at: now) })])
                         } else {
-                            board("Scheduled", icon: "calendar", accent: .teal, groups: scheduledGroups(tasks.filter { !$0.isFlexibleTask }))
+                            board("Scheduled", icon: "calendar", accent: theme.accent, groups: scheduledGroups(tasks.filter { !$0.isFlexibleTask }))
                             let flexible = tasks.filter(\.isFlexibleTask).sorted(by: Reminder.flexibleOrderedBefore)
                             board("Flexible", icon: "leaf", accent: .orange, groups: [
                                 ("Ready any time", flexible.filter { $0.isAvailableFlexible(at: now) }),
@@ -1996,6 +2034,7 @@ struct MealsView: View {
 }
 
 struct MealsPage: View {
+    @Environment(\.hippoTheme) private var theme
     init(initialWeek: Date) { _week = State(initialValue: MealWeek.start(containing: initialWeek)) }
     @ObservedObject private var cloud = CloudStore.shared
     #if os(iOS)
@@ -2116,7 +2155,7 @@ struct MealsPage: View {
                         }
                         return provider
                     }
-            }.foregroundStyle(isToday ? Color.teal : Color.secondary)
+            }.foregroundStyle(isToday ? theme.accent : Color.secondary)
             TextField("Add dinner…", text: $dinners[day], axis: .vertical)
                 .textFieldStyle(.plain).lineLimit(1...4)
                 .accessibilityLabel("Dinner for " + date.formatted(date: .complete, time: .omitted))
@@ -2124,7 +2163,7 @@ struct MealsPage: View {
         }
         .padding(12).frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
         .background(targetedDay == day ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: HippoLayout.cornerRadius))
-        .hippoCard(border: isToday ? .teal : Color.primary.opacity(0.08), lineWidth: isToday ? 2 : 1)
+        .hippoCard(border: isToday ? theme.accent : Color.primary.opacity(0.08), lineWidth: isToday ? 2 : 1)
         .onDrop(of: [UTType.houseHippoMealDay], isTargeted: Binding(
             get: { targetedDay == day },
             set: { targeted in

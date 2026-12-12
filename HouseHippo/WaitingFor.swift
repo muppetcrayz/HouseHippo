@@ -7,6 +7,7 @@ import UIKit
 #endif
 
 struct WaitingForView: View {
+    @Environment(\.hippoTheme) private var theme
     @ObservedObject private var cloud = CloudStore.shared
     @AppStorage("househippo.waiting.sort") private var sort = "Recent"
     @State private var records: [WaitingRecord] = []
@@ -27,7 +28,7 @@ struct WaitingForView: View {
         GeometryReader { proxy in
             if proxy.size.width >= 760 { split } else { stacked }
         }
-        .background(HippoLayout.canvas)
+        .hippoCanvasBackground()
         .hippoCanvasPage("Waiting For")
         .searchable(text: $search, prompt: "Search records")
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Add record", systemImage: "plus") { adding = true } } }
@@ -106,8 +107,8 @@ struct WaitingForView: View {
                 .font(.caption).foregroundStyle(.secondary).padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 12)
-        .background(selected ? Color.teal.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: HippoLayout.cornerRadius))
-        .hippoCard(border: selected ? .teal : Color.primary.opacity(0.08), lineWidth: selected ? 2 : 1)
+        .background(selected ? theme.accent.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: HippoLayout.cornerRadius))
+        .hippoCard(border: selected ? theme.accent : Color.primary.opacity(0.08), lineWidth: selected ? 2 : 1)
     }
     private func reload() {
         do {
@@ -153,6 +154,7 @@ private struct WaitingRecordCreator: View {
 }
 
 struct WaitingRecordView: View {
+    @Environment(\.hippoTheme) private var theme
     @ObservedObject private var cloud = CloudStore.shared
     @Environment(\.dismiss) private var dismiss
     @State var record: WaitingRecord
@@ -226,7 +228,7 @@ struct WaitingRecordView: View {
                 ForEach(Array(updates.enumerated()), id: \.element.id) { index, update in
                     HStack(alignment: .top, spacing: 14) {
                         VStack(spacing: 4) {
-                            Circle().fill(index == 0 ? Color.teal : Color.secondary.opacity(0.4)).frame(width: 10, height: 10).padding(.top, 4)
+                            Circle().fill(index == 0 ? theme.accent : Color.secondary.opacity(0.4)).frame(width: 10, height: 10).padding(.top, 4)
                             if index < updates.count - 1 { Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 2) }
                         }.frame(width: 12)
                         VStack(alignment: .leading, spacing: 6) {
@@ -360,6 +362,7 @@ private struct WaitingFlexibleTaskEditor: View {
 }
 
 struct BorrowingLendingView: View {
+    @Environment(\.hippoTheme) private var theme
     @ObservedObject private var cloud = CloudStore.shared
     @State private var items: [BorrowedItem] = []
     @State private var editing: BorrowedItem?
@@ -404,8 +407,8 @@ struct BorrowingLendingView: View {
     private func personCard(_ person: String, items: [BorrowedItem]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Text(String(person.prefix(1)).uppercased()).font(.subheadline.bold()).foregroundStyle(.teal)
-                    .frame(width: 32, height: 32).background(Color.teal.opacity(0.12), in: Circle()).accessibilityHidden(true)
+                Text(String(person.prefix(1)).uppercased()).font(.subheadline.bold()).foregroundStyle(.tint)
+                    .frame(width: 32, height: 32).background(theme.accent.opacity(0.12), in: Circle()).accessibilityHidden(true)
                 Text(person).font(.headline)
                 Spacer()
                 Text(items.count == 1 ? "1 item" : "\(items.count) items").font(.caption).foregroundStyle(.secondary)
@@ -418,7 +421,7 @@ struct BorrowingLendingView: View {
                         changed.returnedAt = item.returnedAt == nil ? Date() : nil
                         do { try cloud.saveBorrowedItem(changed); reload() } catch { issue = error.localizedDescription }
                     } label: {
-                        Image(systemName: item.returnedAt == nil ? "circle" : "checkmark.circle.fill").font(.title3).foregroundStyle(.teal)
+                        Image(systemName: item.returnedAt == nil ? "circle" : "checkmark.circle.fill").font(.title3).foregroundStyle(.tint)
                             .frame(width: 32, height: 44).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     .accessibilityLabel(item.returnedAt == nil ? "Mark \(item.item) returned" : "Mark \(item.item) not returned")
@@ -432,9 +435,9 @@ struct BorrowingLendingView: View {
                             }
                             Spacer(minLength: 4)
                             Text(item.direction.label).font(.caption2.weight(.semibold))
-                                .foregroundStyle(item.direction == .borrowing ? Color.orange : Color.teal)
+                                .foregroundStyle(item.direction == .borrowing ? Color.orange : theme.accent)
                                 .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background((item.direction == .borrowing ? Color.orange : Color.teal).opacity(0.12), in: Capsule())
+                                .background((item.direction == .borrowing ? Color.orange : theme.accent).opacity(0.12), in: Capsule())
                         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
@@ -605,7 +608,7 @@ struct LastTimeView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(elapsed.0).font(.system(.title, design: .rounded).bold()).foregroundStyle(.teal).monospacedDigit()
+                        Text(elapsed.0).font(.system(.title, design: .rounded).bold()).foregroundStyle(.tint).monospacedDigit()
                         Text(elapsed.1).font(.caption).foregroundStyle(.secondary)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -687,6 +690,7 @@ private struct LastTimeEditor: View {
 
 /// iPhone and iPad tab that gathers the Life Management sections, keeping the tab bar to five tabs.
 struct LifeHubView: View {
+    @Environment(\.hippoTheme) private var theme
     @ObservedObject private var cloud = CloudStore.shared
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -711,7 +715,7 @@ struct LifeHubView: View {
                 HippoPageHeader(title: "Life", summary: Text("What you're keeping track of"))
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: tileColumns), spacing: 10) {
                     NavigationLink { WaitingForView() } label: {
-                        tile("Waiting For", value: waiting.count, icon: "clock", color: .teal,
+                        tile("Waiting For", value: waiting.count, icon: "clock", color: theme.accent,
                              caption: waiting.isEmpty ? "Nothing open" : "\(waiting.count) open")
                     }
                     NavigationLink { InboxView() } label: {
@@ -721,7 +725,7 @@ struct LifeHubView: View {
                         tile("Weekly Review", value: nil, icon: "calendar.badge.checkmark", color: .indigo, caption: "Plan the week together")
                     }
                     NavigationLink { ChecklistsView() } label: {
-                        tile("Checklists", value: checklistCount, icon: "list.bullet.clipboard", color: .teal, caption: "Templates & active lists")
+                        tile("Checklists", value: checklistCount, icon: "list.bullet.clipboard", color: theme.accent, caption: "Templates & active lists")
                     }
                     NavigationLink { BorrowingLendingView() } label: {
                         tile("Borrowing & Lending", value: out.count, icon: "arrow.left.arrow.right", color: .orange,
@@ -738,7 +742,7 @@ struct LifeHubView: View {
                              caption: oldest.map { "\($0.title), \($0.elapsed().lowercased())" } ?? "No markers yet")
                     }
                     NavigationLink { NotesHome() } label: {
-                        tile("Notes", value: noteCount, icon: "note.text", color: .teal, caption: "Household notebook")
+                        tile("Notes", value: noteCount, icon: "note.text", color: theme.accent, caption: "Household notebook")
                     }
                     NavigationLink { InventoryHome() } label: {
                         tile("Inventory", value: collections, icon: "archivebox", color: .green,
@@ -809,6 +813,7 @@ struct LifeHubView: View {
 }
 
 private struct MoneyLedgerSection: View {
+    @Environment(\.hippoTheme) private var theme
     @ObservedObject private var cloud = CloudStore.shared
     @State private var entries: [MoneyEntry] = []
     @State private var editing: MoneyEntry?
@@ -852,7 +857,7 @@ private struct MoneyLedgerSection: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(person).font(.headline)
                                 Text(balance > 0 ? "Owes me \(MoneyEntry.money(balance))" : balance < 0 ? "I owe \(MoneyEntry.money(-balance))" : "Settled up")
-                                    .foregroundStyle(balance < 0 ? Color.orange : Color.teal).monospacedDigit()
+                                    .foregroundStyle(balance < 0 ? Color.orange : theme.accent).monospacedDigit()
                             }
                             Spacer()
                             ShareLink(item: MoneyEntry.summary(person: person, entries: ledger)) { Image(systemName: "square.and.arrow.up") }
@@ -882,7 +887,7 @@ private struct MoneyLedgerSection: View {
                                         }
                                         Spacer()
                                         Text(MoneyEntry.money(entry.cents, signed: true)).monospacedDigit()
-                                            .foregroundStyle(entry.cents < 0 ? Color.orange : Color.teal)
+                                            .foregroundStyle(entry.cents < 0 ? Color.orange : theme.accent)
                                     }.padding(.vertical, 6).contentShape(Rectangle())
                                 }.buttonStyle(.plain).disabled(entry.budgetDay != nil)
                                 Divider()
@@ -1143,7 +1148,7 @@ struct FinancesView: View {
                 if payment.paidAt == nil { markingPaid = payment } else { setPaid(payment, paid: false) }
             } label: {
                 Image(systemName: payment.paidAt == nil ? "circle" : "checkmark.circle.fill")
-                    .font(.title2).foregroundStyle(.teal).frame(width: 36, height: 44)
+                    .font(.title2).foregroundStyle(.tint).frame(width: 36, height: 44)
             }.buttonStyle(.plain)
                 .accessibilityLabel(payment.paidAt == nil ? "Mark \(payment.title) paid" : "Mark \(payment.title) unpaid")
             Button { editing = payment } label: {
@@ -1921,7 +1926,7 @@ private struct DebtEditor: View {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(MoneyEntry.money(update.cents)).bold()
-                                if update.paidOff { Text("Paid off").foregroundStyle(.teal) }
+                                if update.paidOff { Text("Paid off").foregroundStyle(.tint) }
                                 Spacer()
                                 Text(update.date.formatted(date: .abbreviated, time: .shortened)).font(.caption)
                             }

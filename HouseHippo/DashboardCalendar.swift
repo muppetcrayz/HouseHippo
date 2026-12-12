@@ -140,6 +140,7 @@ import Combine
 }
 
 struct DashboardCalendar: View {
+    @Environment(\.hippoTheme) private var theme
     @ObservedObject var calendar: DashboardCalendarStore
     @Environment(\.scenePhase) private var scenePhase
     let now: Date
@@ -163,7 +164,7 @@ struct DashboardCalendar: View {
                 Text(upcoming ? "Use Calendars above to connect and choose a calendar for each person." : "Open Settings → Calendars to connect your calendars.").font(.caption).foregroundStyle(.secondary)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], alignment: .leading, spacing: 12) {
-                    personCard(Reminder.Owner.me.displayName, id: calendar.sageID, accent: .teal)
+                    personCard(Reminder.Owner.me.displayName, id: calendar.sageID, accent: theme.accent)
                     personCard(Reminder.Owner.husband.displayName, id: calendar.danID, accent: .indigo)
                 }
             }

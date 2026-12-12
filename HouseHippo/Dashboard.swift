@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 
 struct HomeDashboard: View {
+    @Environment(\.hippoTheme) private var theme
     @EnvironmentObject private var store: ReminderStore
     @ObservedObject private var cloud = CloudStore.shared
     @AppStorage("househippo.person") private var person = Reminder.Owner.me.rawValue
@@ -50,12 +51,12 @@ struct HomeDashboard: View {
                                 .frame(width: wide ? 260 : nil)
                         }
                         followUpBoard
-                        taskBoard("Today's Tasks", icon: "sun.max", tasks: today, accent: .teal, todayRandom: true)
+                        taskBoard("Today's Tasks", icon: "sun.max", tasks: today, accent: theme.accent, todayRandom: true)
                         taskBoard("Flexible Tasks", icon: "leaf", tasks: flexible, accent: .orange)
                     }.padding(20)
                 }
             }
-            .background(Color.primary.opacity(0.025))
+            .hippoCanvasBackground()
             .navigationTitle("Dashboard")
             .searchable(text: $search, prompt: "Find a task")
             .sheet(item: $editing) { ReminderEditor(reminder: $0).frame(minWidth: 340, minHeight: 500) }
@@ -106,7 +107,7 @@ struct HomeDashboard: View {
                     task.kind = .task; task.owner = owner
                     task.allDay = true // Match the Tasks page's Add task.
                     editing = task
-                }.buttonStyle(.borderedProminent).tint(.teal)
+                }.buttonStyle(.borderedProminent)
             }
             HStack(spacing: 12) {
                 NavigationLink { InboxView() } label: { Label("Inbox", systemImage: "tray") }
@@ -188,7 +189,7 @@ struct RandomPickSheet: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Label("Random Pick", systemImage: "dice").font(.headline).foregroundStyle(.teal)
+            Label("Random Pick", systemImage: "dice").font(.headline).foregroundStyle(.tint)
             Text(task.title).font(.system(.title, design: .rounded).bold()).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("random-task-selection")
@@ -202,7 +203,7 @@ struct RandomPickSheet: View {
             } label: {
                 Label("Mark done", systemImage: "checkmark.circle").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large).tint(.teal)
+            .buttonStyle(.borderedProminent).controlSize(.large)
             .disabled(completing)
             Button("Pick again", systemImage: "dice") {
                 if let next = candidates().filter({ $0.id != task.id }).randomElement() { task = next }

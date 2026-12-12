@@ -248,19 +248,25 @@ struct HouseholdSettingsView: View {
 
 
 struct AppSettingsView: View {
-    @StateObject private var calendar = DashboardCalendarStore()
-    @ObservedObject private var cloud = CloudStore.shared
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                CloudStatusView(calendar: calendar).padding(24)
-            }
-            .navigationTitle("Settings")
-        }
-        .defaultAppStorage(HouseHippoRuntime.defaults)
-        .onChange(of: cloud.revision) { _, _ in cloud.refreshHouseholdConfigurationCache() }
+        NavigationStack { AppSettingsContent() }
         #if os(macOS)
         .frame(width: 640, height: 650)
         #endif
+    }
+}
+
+/// Settings without its own navigation stack, so the iPhone and iPad More page can push it.
+struct AppSettingsContent: View {
+    @StateObject private var calendar = DashboardCalendarStore()
+    @ObservedObject private var cloud = CloudStore.shared
+    var body: some View {
+        ScrollView {
+            CloudStatusView(calendar: calendar).padding(24)
+        }
+        .hippoCanvasBackground()
+        .navigationTitle("Settings")
+        .defaultAppStorage(HouseHippoRuntime.defaults)
+        .onChange(of: cloud.revision) { _, _ in cloud.refreshHouseholdConfigurationCache() }
     }
 }

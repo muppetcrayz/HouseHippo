@@ -241,7 +241,7 @@ private struct RandomNotePickSheet: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Label("Random Pick", systemImage: "dice").font(.headline).foregroundStyle(.teal)
+            Label("Random Pick", systemImage: "dice").font(.headline).foregroundStyle(.tint)
             Text(title).font(.subheadline).foregroundStyle(.secondary)
             ScrollView {
                 Text(round.selection ?? "No more options").font(.system(.title, design: .rounded).bold())
@@ -252,11 +252,11 @@ private struct RandomNotePickSheet: View {
             if round.selection == nil {
                 Text("You’ve picked every item in this list.").foregroundStyle(.secondary)
                 Button("Start over", systemImage: "arrow.counterclockwise") { round.startOver() }
-                    .buttonStyle(.borderedProminent).controlSize(.large).tint(.teal)
+                    .buttonStyle(.borderedProminent).controlSize(.large)
             } else {
                 Button("Pick again", systemImage: "dice") { round.pickAgain() }
                     .frame(maxWidth: .infinity)
-                    .buttonStyle(.borderedProminent).controlSize(.large).tint(.teal)
+                    .buttonStyle(.borderedProminent).controlSize(.large)
             }
             Button("Done") { dismiss() }.buttonStyle(.borderless).keyboardShortcut(.cancelAction)
         }

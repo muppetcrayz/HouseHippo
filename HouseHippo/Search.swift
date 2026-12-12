@@ -131,7 +131,7 @@ struct HouseholdSearchView: View {
         let item = result.item
         let words = HouseholdSearch.tokens(in: query)
         return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: item.kind.icon).foregroundStyle(.teal).frame(width: 22).padding(.top, 2)
+            Image(systemName: item.kind.icon).foregroundStyle(.tint).frame(width: 22).padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(Self.highlighted(item.title.isEmpty ? "Untitled" : item.title, words: words))

@@ -40,6 +40,10 @@ struct HomeDashboard: View {
                     VStack(alignment: .leading, spacing: 22) {
                         header
                         QuickCaptureCard()
+                        #if os(iOS)
+                        // Shown only once HomeKit access was granted from More → Home.
+                        HomeLightsCard()
+                        #endif
                         let wide = geometry.size.width >= 880
                         let overviewLayout = wide
                             ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))

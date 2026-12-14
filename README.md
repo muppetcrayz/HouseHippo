@@ -112,6 +112,21 @@ Recurring bills are scoped to **November 1, 2026 through October 31, 2027** (the
 
 Calendar file reading and parsing run on a cancellable background task, with a progress indicator and a 25 MB file limit. Large previews show 50 bills/messages per page. Saving uses a private Core Data context, checks calendar identities again, commits the selected bills in one transaction, and refreshes the UI once. Recurrence lookup jumps to the requested month for unlimited series and caches displayed pay-period occurrences instead of recalculating on every form update. Finance sheets use grouped, scrollable forms with explicit Mac sizes; input placeholders stay inside the fields, and sheet buttons remain visible while scrolling.
 
+## Home (HomeKit)
+
+On iPhone and iPad, open **More → Home** and allow Home access when prompted. HouseHippo opens the home named **Turner** (or the only home); if the account has several homes, pick one from the menu at the top. That choice stays on this device.
+
+- **Scenes** run with one tap. **Evening Lights** and **Lights Off** are listed first and highlighted; every other scene from the Home app follows alphabetically. Scenes that only exist inside an automation, and built-in scenes with no actions, are hidden.
+- **Climate** shows each sensor's temperature, humidity, air quality, PM2.5 and CO₂ when the sensor reports them. Temperatures follow the device's unit setting.
+- **Rooms** lists the lights, outlets, and switches in each Home app room, with on/off switches, a brightness slider for dimmable lights, and **All on**/**All off** for rooms with more than one light. Accessories that aren't responding say **No Response**.
+- **Automations** lists the Home app's automations with their schedule (for example, "Evening Lights · 2 hours before sunset") and whether each is on. They are read-only here; change them in the Home app.
+
+Once Home access is granted, the Dashboard shows a lights card with the Evening Lights and Lights Off buttons, how many lights are on, and the living-room reading (the sensor that reports air quality). The card appears only on devices where Home was opened and allowed, so the Dashboard never asks for Home access itself.
+
+HomeKit is not available to native Mac apps, so the Mac app has no Home page. Apple TV and HomePod playback isn't available to other apps through HomeKit; use the Home app or Control Center. Home data is read live from HomeKit and is never written to the household store or backups. Pull down on the Home page to refresh readings.
+
+Validation: `python3 Tests/run_all.py --layer native` covers home choice, scene order, automation schedules, and summaries. Scene runs, switches and sensor readings need a signed build on a device in the home.
+
 ## Search
 
 On the Mac, click the magnifying glass beside the HouseHippo name at the top of the sidebar, or press Shift-Command-F. On iPhone and iPad, open **Search** in **More**. One field searches tasks and notifications (including task notes), notebook notes, Waiting For records and their updates, checklists and templates, inbox captures, groceries, planned dinners, Last Time markers, borrowed and lent items, money owed, debts and their balance notes, one-off and recurring bills, and inventory collections and records. Searching ignores case and accents, and every word you type must appear somewhere in the record, so `roof quote` finds a Waiting For record titled "Roof" with an update mentioning a quote.

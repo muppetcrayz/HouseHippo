@@ -715,3 +715,75 @@ final class HouseholdSearchTests: XCTestCase {
         XCTAssertEqual(titles("chore", source), [])
     }
 }
+
+final class HomeControlRulesTests: XCTestCase {
+    func testPreferredHomeUsesSavedThenTurnerThenFirst() {
+        let names = ["Cabin", "Turner"], ids = ["a", "b"]
+        XCTAssertEqual(HomeControlRules.preferredHomeIndex(names: names, ids: ids, savedID: nil), 1)
+        XCTAssertEqual(HomeControlRules.preferredHomeIndex(names: names, ids: ids, savedID: "a"), 0)
+        XCTAssertEqual(HomeControlRules.preferredHomeIndex(names: names, ids: ids, savedID: "gone"), 1)
+        XCTAssertEqual(HomeControlRules.preferredHomeIndex(names: ["Cabin", "Beach"], ids: ["a", "b"], savedID: nil), 0)
+        XCTAssertEqual(HomeControlRules.preferredHomeIndex(names: [" turner "], ids: ["a"], savedID: nil), 0)
+        XCTAssertNil(HomeControlRules.preferredHomeIndex(names: [], ids: [], savedID: nil))
+    }
+
+    func testFeaturedScenesComeFirstInOrder() {
+        let ordered = HomeControlRules.orderedSceneNames(["Movie Time", "lights off", "Arrive Home", "Evening Lights"])
+        XCTAssertEqual(ordered, ["Evening Lights", "lights off", "Arrive Home", "Movie Time"])
+        XCTAssertEqual(HomeControlRules.orderedSceneNames(["B", "A"]), ["A", "B"])
+    }
+
+    func testSolarDescriptions() {
+        XCTAssertEqual(HomeControlRules.solarDescription(.sunset, offsetMinutes: -120), "2 hours before sunset")
+        XCTAssertEqual(HomeControlRules.solarDescription(.sunrise, offsetMinutes: 0), "At sunrise")
+        XCTAssertEqual(HomeControlRules.solarDescription(.sunset, offsetMinutes: 45), "45 minutes after sunset")
+        XCTAssertEqual(HomeControlRules.solarDescription(.sunset, offsetMinutes: -90), "1 hour 30 minutes before sunset")
+        XCTAssertEqual(HomeControlRules.solarDescription(.sunrise, offsetMinutes: 61), "1 hour 1 minute after sunrise")
+    }
+
+    func testLightSummaryIgnoresUnreachableAndNonLights() {
+        func light(_ id: String, _ on: Bool?, reachable: Bool = true) -> HomeControlSnapshot {
+            HomeControlSnapshot(id: id, name: id, kind: .light, isOn: on, isReachable: reachable)
+        }
+        let outlet = HomeControlSnapshot(id: "o", name: "Outlet", kind: .outlet, isOn: true)
+        XCTAssertEqual(HomeControlRules.lightSummary([light("a", true), light("b", false), light("c", true, reachable: false), outlet]), "1 of 2 lights on")
+        XCTAssertEqual(HomeControlRules.lightSummary([light("a", false), light("b", false)]), "All 2 lights off")
+        XCTAssertEqual(HomeControlRules.lightSummary([light("a", true), light("b", true)]), "All 2 lights on")
+        XCTAssertEqual(HomeControlRules.lightSummary([light("a", true)]), "1 light on")
+        XCTAssertEqual(HomeControlRules.lightSummary([outlet]), "No lights")
+    }
+
+    func testRoomsSortWithCatchAllLastAndSensorOnlyRoomsHidden() {
+        let lamp = HomeControlSnapshot(id: "l", name: "Lamp", kind: .light, isOn: false)
+        let sensor = HomeClimateSnapshot(id: "s", name: "Sensor", temperatureCelsius: 21)
+        let rooms = [
+            HomeRoomSnapshot(id: "d", name: "Default Room", isDefaultRoom: true, controls: [lamp], climate: []),
+            HomeRoomSnapshot(id: "o", name: "Office", controls: [lamp], climate: []),
+            HomeRoomSnapshot(id: "g", name: "Garage", controls: [], climate: [sensor]),
+            HomeRoomSnapshot(id: "b", name: "Bedroom", controls: [lamp], climate: []),
+        ]
+        XCTAssertEqual(HomeControlRules.orderedRooms(rooms).map(\.name), ["Bedroom", "Office", "Default Room"])
+    }
+
+    func testFeaturedClimatePrefersAirQualitySensor() {
+        let homePod = HomeClimateSnapshot(id: "h", name: "HomePod", temperatureCelsius: 22, humidityPercent: 40)
+        let sensor = HomeClimateSnapshot(id: "s", name: "Air Sensor", temperatureCelsius: 21, airQuality: .good)
+        let rooms = [
+            HomeRoomSnapshot(id: "b", name: "Bedroom", controls: [], climate: [homePod]),
+            HomeRoomSnapshot(id: "l", name: "Living Room", controls: [], climate: [sensor]),
+        ]
+        XCTAssertEqual(HomeControlRules.featuredClimate(in: rooms)?.room, "Living Room")
+        XCTAssertEqual(HomeControlRules.featuredClimate(in: [rooms[0]])?.climate.name, "HomePod")
+        XCTAssertNil(HomeControlRules.featuredClimate(in: []))
+    }
+
+    func testReadingsAndSceneIcons() {
+        XCTAssertEqual(HomeControlRules.temperatureText(celsius: 22, locale: Locale(identifier: "en_US")), "72°F")
+        XCTAssertEqual(HomeControlRules.humidityText(41.6), "42% humidity")
+        XCTAssertEqual(HomeAirQuality(rawValue: 2)?.label, "Good")
+        XCTAssertTrue(HomeAirQuality.poor.isConcerning)
+        XCTAssertEqual(HomeControlRules.sceneIcon(for: "Lights Off"), "lightbulb.slash")
+        XCTAssertEqual(HomeControlRules.sceneIcon(for: "Evening Lights"), "sunset")
+        XCTAssertEqual(HomeControlRules.sceneIcon(for: "Afternoon Reading"), "sparkles")
+    }
+}

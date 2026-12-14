@@ -4,6 +4,8 @@
 <dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Show today’s events from the calendars you select for your household. HouseHippo never creates, edits, or deletes calendar events.</string>
+	<key>NSHomeKitUsageDescription</key>
+	<string>Show your home’s rooms, lights, and sensors, and run your scenes from HouseHippo. Your home data stays on this device and is not added to the household store.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Import selected Apple Notes into HouseHippo once. HouseHippo does not change Apple Notes.</string>
 	<key>UTExportedTypeDeclarations</key>

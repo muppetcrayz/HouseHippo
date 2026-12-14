@@ -112,18 +112,18 @@ Recurring bills are scoped to **November 1, 2026 through October 31, 2027** (the
 
 Calendar file reading and parsing run on a cancellable background task, with a progress indicator and a 25 MB file limit. Large previews show 50 bills/messages per page. Saving uses a private Core Data context, checks calendar identities again, commits the selected bills in one transaction, and refreshes the UI once. Recurrence lookup jumps to the requested month for unlimited series and caches displayed pay-period occurrences instead of recalculating on every form update. Finance sheets use grouped, scrollable forms with explicit Mac sizes; input placeholders stay inside the fields, and sheet buttons remain visible while scrolling.
 
-## Home (HomeKit)
+## HomeKit
 
-On iPhone and iPad, open **More → Home** and allow Home access when prompted. HouseHippo opens the home named **Turner** (or the only home); if the account has several homes, pick one from the menu at the top. That choice stays on this device.
+On iPhone and iPad, open **More → HomeKit** and allow Home access when prompted. HouseHippo opens the home named **Turner** (or the only home); if the account has several homes, pick one from the menu at the top. That choice stays on this device.
 
 - **Scenes** run with one tap. **Evening Lights** and **Lights Off** are listed first and outlined; every other scene from the Home app follows alphabetically. As in the Home app, a scene is filled and marked **Active** while every accessory matches it, so Lights Off shows as active when all its lights are off. An accessory that isn't responding keeps a scene from showing as active. Scenes that only exist inside an automation, and built-in scenes with no actions, are hidden.
 - **Climate** shows each sensor's temperature, humidity, air quality, PM2.5 and CO₂ when the sensor reports them. Temperatures follow the device's unit setting.
 - **Rooms** lists the lights, outlets, and switches in each Home app room (an outlet or switch set to **Display As: Light** in the Home app counts as a light), with on/off switches, a brightness slider for dimmable lights, and **All on**/**All off** for rooms with more than one light. Accessories that aren't responding say **No Response**.
 - **Automations** lists the Home app's automations with their schedule (for example, "Evening Lights · 2 hours before sunset") and whether each is on. They are read-only here; change them in the Home app.
 
-Once Home access is granted, the Dashboard shows a lights card with the Evening Lights and Lights Off buttons, how many lights are on, and the living-room reading (the sensor that reports air quality). The card appears only on devices where Home was opened and allowed, so the Dashboard never asks for Home access itself.
+Once Home access is granted, the Dashboard shows a lights card with the Evening Lights and Lights Off buttons, how many lights are on, and the living-room reading (the sensor that reports air quality). The card appears only on devices where the HomeKit page was opened and Home access allowed, so the Dashboard never asks for Home access itself.
 
-HomeKit is not available to native Mac apps, so the Mac app has no Home page. Apple TV and HomePod playback isn't available to other apps through HomeKit; use the Home app or Control Center. Home data is read live from HomeKit and is never written to the household store or backups. Pull down on the Home page to refresh readings.
+HomeKit is not available to native Mac apps, so the Mac app has no HomeKit page. Apple TV and HomePod playback isn't available to other apps through HomeKit; use the Home app or Control Center. Home data is read live from HomeKit and is never written to the household store or backups. Pull down on the HomeKit page to refresh readings.
 
 Validation: `python3 Tests/run_all.py --layer native` covers home choice, scene order, automation schedules, and summaries. Scene runs, switches and sensor readings need a signed build on a device in the home.
 
@@ -146,6 +146,10 @@ Validation: `python3 Tests/check_notes.py` and `python3 Tests/check_storage.py`.
 Flexible tasks can be moved to Waiting For using **Convert to Waiting For** in the task editor or the task’s context menu on Tasks and Dashboard. The title becomes the record title and task notes become its first update. The original task leaves the task lists.
 
 Task context menus offer **Move to tomorrow** and, for scheduled repeating tasks, **Move to next repeat**. These postpone the task without marking it complete or adding completion history. The next-repeat action skips to the next scheduled occurrence after today/current due date and preserves the repeat pattern. Date moves (including **Move back to today**) sync to Apple Reminders through the configured sync Mac. Flexible tasks continue to stay in HouseHippo.
+
+### Customize the Dashboard
+
+Tap the **Customize Dashboard** button (sliders icon) at the top of the Dashboard. Turn sections off to hide them, drag them into a new order, or choose **Reset to default**. Sections are Quick Capture, HomeKit (iPhone and iPad), Today's Calendars, Tonight's Dinner, Follow-ups, Today's Tasks, and Flexible Tasks. The greeting, person picker, Add task, Inbox, and Weekly review always stay at the top. Today's Calendars and Tonight's Dinner share a row on wide windows when they're next to each other. HomeKit and Follow-ups only appear when they have something to show. The layout is saved on each device, like the theme, and isn't shared with the household.
 
 ### Dashboard calendars
 

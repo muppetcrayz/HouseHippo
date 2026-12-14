@@ -817,3 +817,46 @@ final class HomeControlRulesTests: XCTestCase {
         XCTAssertEqual(HomeControlRules.sceneIcon(for: "Afternoon Reading"), "sparkles")
     }
 }
+
+final class DashboardLayoutTests: XCTestCase {
+    private let all = DashboardSection.allCases
+
+    func testEmptyStorageGivesDefaultLayout() {
+        let layout = DashboardLayout(storedOrder: "", storedHidden: "", available: all)
+        XCTAssertEqual(layout.order, all)
+        XCTAssertTrue(layout.hidden.isEmpty)
+        XCTAssertEqual(layout.visible, all)
+    }
+
+    func testSavedOrderAndHiddenRoundTrip() {
+        let layout = DashboardLayout(order: [.todayTasks, .homeKit, .quickCapture, .calendars, .dinner, .followUps, .flexibleTasks],
+                                     hidden: [.quickCapture, .flexibleTasks])
+        let restored = DashboardLayout(storedOrder: layout.storedOrder, storedHidden: layout.storedHidden, available: all)
+        XCTAssertEqual(restored, layout)
+        XCTAssertEqual(restored.visible, [.todayTasks, .homeKit, .calendars, .dinner, .followUps])
+    }
+
+    func testUnknownRepeatedAndMissingSections() {
+        // A section missing from the saved order goes back after its default predecessor.
+        let layout = DashboardLayout(storedOrder: "todayTasks,bogus,quickCapture,todayTasks,calendars,dinner,followUps,flexibleTasks",
+                                     storedHidden: "bogus,dinner", available: all)
+        XCTAssertEqual(layout.order, [.todayTasks, .quickCapture, .homeKit, .calendars, .dinner, .followUps, .flexibleTasks])
+        XCTAssertEqual(layout.hidden, [.dinner])
+    }
+
+    func testUnavailableSectionsAreDropped() {
+        let mac = all.filter { $0 != .homeKit }
+        let layout = DashboardLayout(storedOrder: "homeKit,todayTasks", storedHidden: "homeKit", available: mac)
+        // Only Today's Tasks was saved; every other section returns to its default place.
+        XCTAssertEqual(layout.order, mac)
+        XCTAssertTrue(layout.hidden.isEmpty)
+    }
+
+    func testCalendarsAndDinnerPairOnlyWhenAdjacent() {
+        XCTAssertEqual(DashboardLayout.rows([.quickCapture, .calendars, .dinner, .todayTasks]),
+                       [[.quickCapture], [.calendars, .dinner], [.todayTasks]])
+        XCTAssertEqual(DashboardLayout.rows([.dinner, .calendars]), [[.dinner, .calendars]])
+        XCTAssertEqual(DashboardLayout.rows([.calendars, .todayTasks, .dinner]), [[.calendars], [.todayTasks], [.dinner]])
+        XCTAssertEqual(DashboardLayout.rows([]), [])
+    }
+}

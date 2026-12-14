@@ -3,7 +3,7 @@ import SwiftUI
 import HomeKit
 import Combine
 
-/// HomeKit access for the Home page and the Dashboard's lights card. HomeKit is only available on
+/// HomeKit access for the HomeKit page and the Dashboard's lights card. HomeKit is only available on
 /// iPhone and iPad. No HomeKit objects reach the UI: views read snapshots, and every change goes
 /// through this controller. Home data is read live from HomeKit and is never written to the
 /// household store.
@@ -430,15 +430,15 @@ extension HomeController: HMHomeManagerDelegate, HMHomeDelegate, HMAccessoryDele
     }
 }
 
-// MARK: - Home page
+// MARK: - HomeKit page
 
-/// The More → Home page: scenes, climate, rooms and automations for the selected home.
+/// The More → HomeKit page: scenes, climate, rooms and automations for the selected home.
 struct HomeControlView: View {
     @ObservedObject private var home = HomeController.shared
     @Environment(\.openURL) private var openURL
     var body: some View {
         HippoCanvas {
-            HippoPageHeader(title: "Home", summary: summary) {
+            HippoPageHeader(title: "HomeKit", summary: summary) {
                 if home.homes.count > 1 {
                     Picker("Home", selection: Binding(get: { home.homeID ?? "" }, set: { home.selectHome($0) })) {
                         ForEach(home.homes) { Text($0.name).tag($0.id) }
@@ -462,7 +462,7 @@ struct HomeControlView: View {
                 content
             }
         }
-        .hippoCanvasPage("Home")
+        .hippoCanvasPage("HomeKit")
         .refreshable { home.refresh() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -470,7 +470,7 @@ struct HomeControlView: View {
             }
         }
         .task { home.start(); home.refresh() }
-        .alert("Home", isPresented: Binding(get: { home.message != nil }, set: { if !$0 { home.message = nil } })) {
+        .alert("HomeKit", isPresented: Binding(get: { home.message != nil }, set: { if !$0 { home.message = nil } })) {
             Button("OK") { home.message = nil }
         } message: { Text(home.message ?? "") }
         .accessibilityIdentifier("home-control-page")
@@ -560,6 +560,8 @@ struct HomeSceneButton: View {
     let scene: HomeSceneSnapshot
     @ObservedObject var home: HomeController
     @Environment(\.hippoTheme) private var theme
+    /// Every scene button shares one height: room for a two-line name plus "Active".
+    @ScaledMetric(relativeTo: .headline) private var height: CGFloat = 84
     var body: some View {
         let running = home.runningScenes.contains(scene.id)
         let done = home.completedScene == scene.id
@@ -574,6 +576,7 @@ struct HomeSceneButton: View {
                 .foregroundStyle(active ? Color.white : theme.accent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(scene.name).font(.headline).multilineTextAlignment(.leading)
+                        .lineLimit(2).minimumScaleFactor(0.85)
                         .foregroundStyle(active ? Color.white : Color.primary)
                     if active {
                         Text("Active").font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.85))
@@ -582,7 +585,7 @@ struct HomeSceneButton: View {
                 Spacer(minLength: 0)
             }
             .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
             .background(active ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.background),
                         in: RoundedRectangle(cornerRadius: HippoLayout.cornerRadius))
             .overlay {
@@ -725,19 +728,21 @@ struct HomeControlRow: View {
 // MARK: - Dashboard card
 
 /// The Dashboard's lights card: the evening and bedtime scenes plus the living-room reading.
-/// It appears only after HomeKit access was granted on the Home page, so the Dashboard never asks.
+/// It appears only after HomeKit access was granted on the HomeKit page, so the Dashboard never asks.
 struct HomeLightsCard: View {
     @ObservedObject private var home = HomeController.shared
     @AppStorage(HomeControlRules.connectedKey, store: HouseHippoRuntime.defaults) private var connected = false
     @Environment(\.hippoTheme) private var theme
     var body: some View {
-        // Nothing at all (and no Dashboard spacing) on devices that never connected HomeKit.
-        if connected {
-            VStack(spacing: 0) {
-                if home.status == .ready { card }
-            }
-            .task { home.start() }
-        }
+        // Nothing at all (and no Dashboard spacing) until HomeKit is connected and loaded.
+        // The Dashboard starts HomeKit with startIfConnected(), since an absent view can't.
+        if connected && home.status == .ready { card }
+    }
+
+    /// Starts HomeKit for the Dashboard on devices where Home access was already allowed.
+    @MainActor static func startIfConnected() {
+        guard HouseHippoRuntime.defaults.bool(forKey: HomeControlRules.connectedKey) else { return }
+        HomeController.shared.start()
     }
 
     private var card: some View {
@@ -761,7 +766,7 @@ struct HomeLightsCard: View {
             }
         }
         .padding(16).hippoCard()
-        .alert("Home", isPresented: Binding(get: { home.message != nil }, set: { if !$0 { home.message = nil } })) {
+        .alert("HomeKit", isPresented: Binding(get: { home.message != nil }, set: { if !$0 { home.message = nil } })) {
             Button("OK") { home.message = nil }
         } message: { Text(home.message ?? "") }
     }

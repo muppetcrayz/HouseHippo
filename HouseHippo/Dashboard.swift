@@ -14,6 +14,9 @@ struct HomeDashboard: View {
     @State private var editing: Reminder?
     @State private var randomPick: Reminder?
     @State private var randomToday = false
+    @State private var customizing = false
+    @AppStorage(DashboardLayout.orderKey, store: HouseHippoRuntime.defaults) private var sectionOrder = ""
+    @AppStorage(DashboardLayout.hiddenKey, store: HouseHippoRuntime.defaults) private var hiddenSections = ""
     var navigate: (Int) -> Void
     private var owner: Reminder.Owner { Reminder.Owner(rawValue: person) ?? .me }
     private var personalTasks: [Reminder] {
@@ -39,30 +42,39 @@ struct HomeDashboard: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         header
-                        QuickCaptureCard()
-                        #if os(iOS)
-                        // Shown only once HomeKit access was granted from More → Home.
-                        HomeLightsCard()
-                        #endif
                         let wide = geometry.size.width >= 880
-                        let overviewLayout = wide
-                            ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-                            : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                        overviewLayout {
-                            DashboardCalendar(calendar: calendar, now: now)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            dinnerCard
-                                .frame(width: wide ? 260 : nil)
+                        let layout = DashboardLayout(storedOrder: sectionOrder, storedHidden: hiddenSections)
+                        ForEach(DashboardLayout.rows(layout.visible), id: \.self) { row in
+                            if row.count == 2 {
+                                // Calendars and dinner sit side by side on wide windows when next to each other.
+                                let pairLayout = wide
+                                    ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                                    : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                                pairLayout {
+                                    ForEach(row, id: \.self) { section in
+                                        dashboardSection(section, today: today, flexible: flexible)
+                                            .frame(width: wide && section == .dinner ? 260 : nil)
+                                    }
+                                }
+                            } else if let section = row.first {
+                                dashboardSection(section, today: today, flexible: flexible)
+                            }
                         }
-                        followUpBoard
-                        taskBoard("Today's Tasks", icon: "sun.max", tasks: today, accent: theme.accent, todayRandom: true)
-                        taskBoard("Flexible Tasks", icon: "leaf", tasks: flexible, accent: .orange)
                     }.padding(20)
                 }
             }
             .hippoCanvasBackground()
             .navigationTitle("Dashboard")
             .searchable(text: $search, prompt: "Find a task")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Customize Dashboard", systemImage: "slider.horizontal.3") { customizing = true }
+                        .help("Choose and order Dashboard sections")
+                }
+            }
+            .sheet(isPresented: $customizing) {
+                DashboardCustomizeSheet(sectionOrder: $sectionOrder, hiddenSections: $hiddenSections)
+            }
             .sheet(item: $editing) { ReminderEditor(reminder: $0).frame(minWidth: 340, minHeight: 500) }
             .sheet(item: $randomPick) { task in
                 RandomPickSheet(task: task, candidates: {
@@ -70,9 +82,30 @@ struct HomeDashboard: View {
                 })
             }
             .task { do { try cloud.migrateMealDates() } catch { cloud.report(error) } }
+            #if os(iOS)
+            .task { HomeLightsCard.startIfConnected() }
+            #endif
             .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
             .onAppear { now = Date(); reloadFollowUps() }
             .onChange(of: cloud.revision) { _, _ in reloadFollowUps() }
+        }
+    }
+    @ViewBuilder private func dashboardSection(_ section: DashboardSection, today: [Reminder], flexible: [Reminder]) -> some View {
+        switch section {
+        case .quickCapture: QuickCaptureCard()
+        case .homeKit:
+            #if os(iOS)
+            // Shown only once HomeKit access was granted from More → HomeKit.
+            HomeLightsCard()
+            #else
+            EmptyView()
+            #endif
+        case .calendars:
+            DashboardCalendar(calendar: calendar, now: now).frame(maxWidth: .infinity, alignment: .leading)
+        case .dinner: dinnerCard
+        case .followUps: followUpBoard
+        case .todayTasks: taskBoard("Today's Tasks", icon: "sun.max", tasks: today, accent: theme.accent, todayRandom: true)
+        case .flexibleTasks: taskBoard("Flexible Tasks", icon: "leaf", tasks: flexible, accent: .orange)
         }
     }
     private func reloadFollowUps() {
@@ -399,5 +432,72 @@ struct HouseholdReviewView: View {
             payments = loadedPayments; recurring = loadedRecurring; waiting = loadedWaiting
             borrowed = loadedBorrowed; meals = loadedMeals; issue = nil
         } catch { issue = "Could not refresh the review. " + error.localizedDescription }
+    }
+}
+
+/// Turn Dashboard sections on or off and drag them into a new order. Saved on this device only.
+struct DashboardCustomizeSheet: View {
+    @Binding var sectionOrder: String
+    @Binding var hiddenSections: String
+    @Environment(\.dismiss) private var dismiss
+    private var layout: DashboardLayout { DashboardLayout(storedOrder: sectionOrder, storedHidden: hiddenSections) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(layout.order) { section in
+                        Toggle(isOn: Binding(get: { !layout.hidden.contains(section) }, set: { setVisible($0, section) })) {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Image(systemName: section.icon).foregroundStyle(.tint).frame(width: 24)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(section.title)
+                                    if let note = section.note {
+                                        Text(note).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("dashboard-section-" + section.rawValue)
+                    }
+                    .onMove(perform: move)
+                } footer: {
+                    Text("Drag sections to reorder them, and turn off any you don't want. Today's Calendars and Tonight's Dinner share a row on wide windows when they're next to each other. This layout is saved on this device only.")
+                }
+                Section {
+                    Button("Reset to default", systemImage: "arrow.counterclockwise") {
+                        sectionOrder = ""; hiddenSections = ""
+                    }.disabled(layout.isDefault)
+                }
+            }
+            #if os(iOS)
+            .environment(\.editMode, .constant(.active))
+            #endif
+            .navigationTitle("Customize Dashboard")
+            .hippoInlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, idealWidth: 460, minHeight: 480, idealHeight: 540)
+        #endif
+    }
+
+    private func move(from source: IndexSet, to destination: Int) {
+        var updated = layout
+        updated.order.move(fromOffsets: source, toOffset: destination)
+        save(updated)
+    }
+
+    private func setVisible(_ visible: Bool, _ section: DashboardSection) {
+        var updated = layout
+        if visible { updated.hidden.remove(section) } else { updated.hidden.insert(section) }
+        save(updated)
+    }
+
+    private func save(_ updated: DashboardLayout) {
+        sectionOrder = updated.storedOrder
+        hiddenSections = updated.storedHidden
     }
 }

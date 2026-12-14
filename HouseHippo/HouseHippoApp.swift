@@ -1551,7 +1551,7 @@ struct HippoMorePage: View {
             // Group applies the clear row background to every row, letting the theme canvas show through.
             Group {
                 NavigationLink { HouseholdSearchView() } label: { Label("Search", systemImage: "magnifyingglass") }
-                NavigationLink { HomeControlView() } label: { Label("Home", systemImage: "homekit") }
+                NavigationLink { HomeControlView() } label: { Label("HomeKit", systemImage: "homekit") }
                 NavigationLink { WaitingForView() } label: { Label("Waiting For", systemImage: "clock") }
                 NavigationLink { ChecklistsView() } label: { Label("Checklists", systemImage: "list.bullet.clipboard") }
                 NavigationLink { InboxView() } label: { Label("Inbox", systemImage: "tray") }

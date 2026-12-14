@@ -16,6 +16,8 @@
 		AE6000000000000000000001 /* HouseHippo/Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE6000000000000000000002 /* HouseHippo/Search.swift */; };
 		AC0000000000000000000012 = {isa = PBXBuildFile; fileRef = AE6000000000000000000002; };
 		AC0000000000000000000013 = {isa = PBXBuildFile; fileRef = AE7000000000000000000002; };
+		AC0000000000000000000014 = {isa = PBXBuildFile; fileRef = AE9000000000000000000002; };
+		AE9000000000000000000001 /* HouseHippo/DashboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9000000000000000000002 /* HouseHippo/DashboardLayout.swift */; };
 		AE7000000000000000000001 /* HouseHippo/HomeControlModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7000000000000000000002 /* HouseHippo/HomeControlModel.swift */; };
 		AE8000000000000000000001 /* HouseHippo/HomeControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE8000000000000000000002 /* HouseHippo/HomeControl.swift */; };
 		AE5000000000000000000001 /* HouseHippo/SearchModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE5000000000000000000002 /* HouseHippo/SearchModel.swift */; };
@@ -59,6 +61,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		AE9000000000000000000002 /* HouseHippo/DashboardLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/DashboardLayout.swift; sourceTree = "<group>"; };
 		AE7000000000000000000002 /* HouseHippo/HomeControlModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/HomeControlModel.swift; sourceTree = "<group>"; };
 		AE8000000000000000000002 /* HouseHippo/HomeControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/HomeControl.swift; sourceTree = "<group>"; };
 		AE6000000000000000000002 /* HouseHippo/Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/Search.swift; sourceTree = "<group>"; };
@@ -112,6 +115,7 @@
 				970000000000000000000002 /* HouseHippo/Groceries.swift */,
 				960000000000000000000002 /* HouseHippo/GroceryModel.swift */,
 				950000000000000000000002 /* HouseHippo/Dashboard.swift */,
+				AE9000000000000000000002 /* HouseHippo/DashboardLayout.swift */,
 				993000000000000000000002,
 				940000000000000000000002 /* HouseHippo/AppleSync.swift */,
 				930000000000000000000002 /* HouseHippo/AppleRemindersSync.swift */,
@@ -230,6 +234,7 @@
 				970000000000000000000001 /* HouseHippo/Groceries.swift in Sources */,
 				960000000000000000000001 /* HouseHippo/GroceryModel.swift in Sources */,
 				950000000000000000000001 /* HouseHippo/Dashboard.swift in Sources */,
+				AE9000000000000000000001 /* HouseHippo/DashboardLayout.swift in Sources */,
 				993000000000000000000001,
 				940000000000000000000001 /* HouseHippo/AppleSync.swift in Sources */,
 				930000000000000000000001 /* HouseHippo/AppleRemindersSync.swift in Sources */,
@@ -246,7 +251,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AA1000000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (993000000000000000000003,AC0000000000000000000000,AC0000000000000000000001,AC0000000000000000000002,AC0000000000000000000003,AC0000000000000000000004,AC0000000000000000000005,AC0000000000000000000006,AC0000000000000000000007,AC0000000000000000000008,AC0000000000000000000009,AC000000000000000000000A,AC000000000000000000000B,AC000000000000000000000C,AC000000000000000000000D,AC000000000000000000000E,AC000000000000000000000F,AC0000000000000000000010,AC0000000000000000000011,AC0000000000000000000012,AC0000000000000000000013,); runOnlyForDeploymentPostprocessing = 0; };
+		AA1000000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (993000000000000000000003,AC0000000000000000000000,AC0000000000000000000001,AC0000000000000000000002,AC0000000000000000000003,AC0000000000000000000004,AC0000000000000000000005,AC0000000000000000000006,AC0000000000000000000007,AC0000000000000000000008,AC0000000000000000000009,AC000000000000000000000A,AC000000000000000000000B,AC000000000000000000000C,AC000000000000000000000D,AC000000000000000000000E,AC000000000000000000000F,AC0000000000000000000010,AC0000000000000000000011,AC0000000000000000000012,AC0000000000000000000013,AC0000000000000000000014,); runOnlyForDeploymentPostprocessing = 0; };
 		AA2000000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AD0000000000000000000002,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 

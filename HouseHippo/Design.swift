@@ -141,7 +141,7 @@ enum HippoLayout {
 // Each device keeps its own choice, like "Viewing as". Classic is the original look and stays the default.
 
 enum HippoTheme: String, CaseIterable, Identifiable {
-    case classic, soft, warm, forest
+    case classic, soft, warm, forest, lavender
     var id: String { rawValue }
     static let storageKey = "househippo.theme"
     var name: String {
@@ -150,6 +150,7 @@ enum HippoTheme: String, CaseIterable, Identifiable {
         case .soft: "Soft"
         case .warm: "Warm"
         case .forest: "Forest"
+        case .lavender: "Lavender"
         }
     }
     /// The tint for buttons, icons and highlights. Classic keeps the system teal it has always used.
@@ -159,6 +160,7 @@ enum HippoTheme: String, CaseIterable, Identifiable {
         case .soft: Color(light: 0x3A8C93, dark: 0x6BB8BD)   // muted teal
         case .warm: Color(light: 0xAD5E55, dark: 0xD88A80)   // clay
         case .forest: Color(light: 0x3C8A5F, dark: 0x6DB58B) // green
+        case .lavender: Color(light: 0x7652B0, dark: 0xA98BE0) // purple
         }
     }
     /// Page and card surfaces; nil keeps the system colors Classic has always used. Text stays the system
@@ -172,6 +174,8 @@ enum HippoTheme: String, CaseIterable, Identifiable {
                                  card: Color(light: 0xFCFAF6, dark: 0x2C2824))
         case .forest: HippoPalette(canvas: Color(light: 0xEBF1EC, dark: 0x1A211E),
                                    card: Color(light: 0xF9FBF9, dark: 0x243029))
+        case .lavender: HippoPalette(canvas: Color(light: 0xF1EEF6, dark: 0x1E1B24),
+                                     card: Color(light: 0xFBFAFD, dark: 0x2A2632))
         }
     }
 }
@@ -271,7 +275,7 @@ struct HippoAppearanceSettings: View {
                     }
                 }.pickerStyle(.inline).labelsHidden()
             } header: { Text("Theme") } footer: {
-                Text("Classic is the original look. Soft, Warm, and Forest use gentler gray surfaces instead of pure black in dark mode.")
+                Text("Classic is the original look. Soft, Warm, Forest, and Lavender use gentler, tinted surfaces instead of pure black in dark mode.")
             }
             Section {
                 Picker("Mode", selection: $appearanceID) {

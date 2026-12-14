@@ -777,6 +777,36 @@ final class HomeControlRulesTests: XCTestCase {
         XCTAssertNil(HomeControlRules.featuredClimate(in: []))
     }
 
+    func testSceneIsActiveMatchesHomeApp() {
+        func target(_ service: String, power: Bool = false, _ target: Double, _ current: Double?, reachable: Bool = true) -> HomeSceneTarget {
+            HomeSceneTarget(serviceID: service, isPower: power, target: target, current: current, isReachable: reachable)
+        }
+        // Lights Off: active only when every light is off.
+        let off = [target("a", power: true, 0, 0), target("b", power: true, 0, 0)]
+        XCTAssertTrue(HomeControlRules.sceneIsActive(off))
+        XCTAssertFalse(HomeControlRules.sceneIsActive([target("a", power: true, 0, 0), target("b", power: true, 0, 1)]))
+        // Evening Lights: on and at the scene's brightness.
+        XCTAssertTrue(HomeControlRules.sceneIsActive([target("a", power: true, 1, 1), target("a", 80, 80)]))
+        XCTAssertFalse(HomeControlRules.sceneIsActive([target("a", power: true, 1, 1), target("a", 80, 40)]))
+        // A light the scene turns off ignores its brightness setting.
+        XCTAssertTrue(HomeControlRules.sceneIsActive([target("a", power: true, 0, 0), target("a", 50, 100)]))
+        // Unknown or unresponsive accessories, and empty scenes, aren't active.
+        XCTAssertFalse(HomeControlRules.sceneIsActive([target("a", power: true, 0, nil)]))
+        XCTAssertFalse(HomeControlRules.sceneIsActive([target("a", power: true, 0, 0, reachable: false)]))
+        XCTAssertFalse(HomeControlRules.sceneIsActive([]))
+    }
+
+    func testRoomSummaryFallsBackToOutletsAndSwitches() {
+        let outletOff = HomeControlSnapshot(id: "o", name: "Fan", kind: .outlet, isOn: false)
+        let switchOn = HomeControlSnapshot(id: "s", name: "Switch", kind: .switch, isOn: true)
+        let lamp = HomeControlSnapshot(id: "l", name: "Lamp", kind: .light, isOn: true)
+        XCTAssertEqual(HomeControlRules.roomSummary([outletOff]), "Off")
+        XCTAssertEqual(HomeControlRules.roomSummary([outletOff, switchOn]), "1 of 2 on")
+        XCTAssertEqual(HomeControlRules.roomSummary([outletOff, lamp]), "1 light on")
+        var gone = outletOff; gone.isReachable = false
+        XCTAssertEqual(HomeControlRules.roomSummary([gone]), "No Response")
+    }
+
     func testReadingsAndSceneIcons() {
         XCTAssertEqual(HomeControlRules.temperatureText(celsius: 22, locale: Locale(identifier: "en_US")), "72°F")
         XCTAssertEqual(HomeControlRules.humidityText(41.6), "42% humidity")

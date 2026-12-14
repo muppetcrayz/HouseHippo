@@ -63,6 +63,31 @@ enum HomeControlRules {
             ?? all.max { $0.climate.readingCount < $1.climate.readingCount }
     }
 
+    /// Whether a scene's settings match the accessories right now, as the Home app shows a scene
+    /// as on. A light the scene turns off only has to be off; its brightness or color doesn't matter.
+    /// A target whose accessory isn't responding, or hasn't reported a value, means not active.
+    static func sceneIsActive(_ targets: [HomeSceneTarget]) -> Bool {
+        guard !targets.isEmpty else { return false }
+        let switchedOff = Set(targets.filter { $0.isPower && $0.target == 0 }.map(\.serviceID))
+        return targets.allSatisfy { target in
+            if !target.isPower && switchedOff.contains(target.serviceID) { return true }
+            guard target.isReachable, let current = target.current else { return false }
+            return abs(current - target.target) < 0.5
+        }
+    }
+
+    /// A room card's summary: lights when the room has any, otherwise its outlets and switches.
+    static func roomSummary(_ controls: [HomeControlSnapshot]) -> String {
+        if controls.contains(where: { $0.kind == .light && $0.isReachable }) { return lightSummary(controls) }
+        let reachable = controls.filter(\.isReachable)
+        guard !reachable.isEmpty else { return "No Response" }
+        let on = reachable.filter { $0.isOn == true }.count
+        if reachable.count == 1 { return on == 1 ? "On" : "Off" }
+        if on == 0 { return "All off" }
+        if on == reachable.count { return "All on" }
+        return "\(on) of \(reachable.count) on"
+    }
+
     /// "3 of 8 lights on", "All 8 lights off".
     static func lightSummary(_ controls: [HomeControlSnapshot]) -> String {
         let lights = controls.filter { $0.kind == .light && $0.isReachable }
@@ -156,7 +181,19 @@ struct HomeRoomSnapshot: Identifiable, Equatable {
 struct HomeSceneSnapshot: Identifiable, Equatable {
     let id: String
     let name: String
+    /// Every accessory is in the state this scene sets, as the Home app highlights it.
+    var isActive = false
     var isFeatured: Bool { HomeControlRules.isFeatured(name) }
+}
+
+/// One setting a scene makes, with the accessory's current value, for working out whether it's active.
+/// Booleans are 0 or 1.
+struct HomeSceneTarget: Equatable {
+    let serviceID: String
+    let isPower: Bool
+    let target: Double
+    var current: Double?
+    var isReachable = true
 }
 
 struct HomeAutomationSnapshot: Identifiable, Equatable {

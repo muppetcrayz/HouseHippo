@@ -33,6 +33,8 @@ import Combine
     private var rebuildScheduled = false
     /// HomeKit reports an empty home list until it has loaded, so "no homes" waits for this.
     private var homesLoaded = false
+    /// Characteristics the visible scenes set, read and watched so scenes can show as active.
+    private var sceneCharacteristicIDs = Set<UUID>()
     /// Values written but not yet confirmed by HomeKit, so switches respond at once.
     private var pendingPower: [String: Bool] = [:]
     private var pendingBrightness: [String: Int] = [:]
@@ -76,14 +78,15 @@ import Combine
             do {
                 try await home.executeActionSet(actionSet)
                 completedScene = id
-                Task { [weak self] in
+                Task {
                     try? await Task.sleep(for: .seconds(2))
-                    if self?.completedScene == id { self?.completedScene = nil }
+                    if completedScene == id { completedScene = nil }
                 }
             } catch {
                 message = "Couldn't run \(actionSet.name). \(error.localizedDescription)"
             }
             runningScenes.remove(id)
+            rebuildNow()
             refresh()
         }
     }
@@ -180,6 +183,12 @@ import Combine
             selected.delegate = self
             observedAccessories = []
         }
+        let sceneIDs = Set(Self.visibleActionSets(in: selected).flatMap(Self.writeActions).map(\.characteristic.uniqueIdentifier))
+        if sceneIDs != sceneCharacteristicIDs {
+            // Scenes changed: observe every accessory again so new scene settings are read.
+            sceneCharacteristicIDs = sceneIDs
+            observedAccessories = []
+        }
         for accessory in selected.accessories where !observedAccessories.contains(accessory.uniqueIdentifier) {
             observedAccessories.insert(accessory.uniqueIdentifier)
             accessory.delegate = self
@@ -244,11 +253,43 @@ import Combine
 
     private func sceneSnapshots(in home: HMHome) -> [HomeSceneSnapshot] {
         // Hidden action sets that belong to automations, and empty built-in scenes, aren't shown.
-        let visible = home.actionSets.filter { $0.actionSetType != HMActionSetTypeTriggerOwned && !$0.actions.isEmpty }
-        let byName = Dictionary(visible.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let byName = Dictionary(Self.visibleActionSets(in: home).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         return HomeControlRules.orderedSceneNames(Array(byName.keys)).compactMap { name in
-            byName[name].map { HomeSceneSnapshot(id: $0.uniqueIdentifier.uuidString, name: $0.name) }
+            byName[name].map { actionSet in
+                HomeSceneSnapshot(id: actionSet.uniqueIdentifier.uuidString, name: actionSet.name,
+                                  isActive: !runningScenes.contains(actionSet.uniqueIdentifier.uuidString)
+                                    && HomeControlRules.sceneIsActive(sceneTargets(of: actionSet)))
+            }
         }
+    }
+
+    private static func visibleActionSets(in home: HMHome) -> [HMActionSet] {
+        home.actionSets.filter { $0.actionSetType != HMActionSetTypeTriggerOwned && !$0.actions.isEmpty }
+    }
+
+    private static func writeActions(of actionSet: HMActionSet) -> [HMCharacteristicWriteAction<NSCopying>] {
+        actionSet.actions.compactMap { $0 as? HMCharacteristicWriteAction<NSCopying> }
+    }
+
+    /// Each setting the scene makes, with the value HomeKit last reported. Pending switch changes
+    /// count as the current value so the highlight follows a tap at once.
+    private func sceneTargets(of actionSet: HMActionSet) -> [HomeSceneTarget] {
+        Self.writeActions(of: actionSet).compactMap { action in
+            let characteristic = action.characteristic
+            guard let target = Self.number(action.targetValue) else { return nil }
+            let service = characteristic.service
+            let serviceID = service?.uniqueIdentifier.uuidString ?? ""
+            let isPower = characteristic.characteristicType == HMCharacteristicTypePowerState
+            var current = Self.number(characteristic.value)
+            if isPower, let pending = pendingPower[serviceID] { current = pending ? 1 : 0 }
+            if characteristic.characteristicType == HMCharacteristicTypeBrightness, let pending = pendingBrightness[serviceID] { current = Double(pending) }
+            return HomeSceneTarget(serviceID: serviceID, isPower: isPower, target: target, current: current,
+                                   isReachable: service?.accessory?.isReachable ?? false)
+        }
+    }
+
+    private static func number(_ value: Any?) -> Double? {
+        (value as? NSNumber)?.doubleValue
     }
 
     private func automationSnapshots(in home: HMHome) -> [HomeAutomationSnapshot] {
@@ -300,6 +341,11 @@ import Combine
     ]
 
     private static func controlKind(of service: HMService) -> HomeControlSnapshot.Kind? {
+        // An outlet or switch set to "Display As: Light" in the Home app counts as a light.
+        if service.serviceType == HMServiceTypeOutlet || service.serviceType == HMServiceTypeSwitch,
+           service.associatedServiceType == HMServiceTypeLightbulb {
+            return .light
+        }
         switch service.serviceType {
         case HMServiceTypeLightbulb: return .light
         case HMServiceTypeOutlet: return .outlet
@@ -313,6 +359,10 @@ import Combine
             .filter { Self.controlKind(of: $0) != nil || Self.sensorServices.contains($0.serviceType) }
             .flatMap(\.characteristics)
             .filter { Self.watchedCharacteristics.contains($0.characteristicType) }
+            + accessory.services.flatMap(\.characteristics).filter { characteristic in
+                sceneCharacteristicIDs.contains(characteristic.uniqueIdentifier)
+                    && !Self.watchedCharacteristics.contains(characteristic.characteristicType)
+            }
     }
 
     /// Reads current values and subscribes to changes while HouseHippo is open.
@@ -505,6 +555,7 @@ struct HomeControlView: View {
     }
 }
 
+/// A scene button. Like the Home app, it's filled while every accessory matches the scene.
 struct HomeSceneButton: View {
     let scene: HomeSceneSnapshot
     @ObservedObject var home: HomeController
@@ -512,6 +563,7 @@ struct HomeSceneButton: View {
     var body: some View {
         let running = home.runningScenes.contains(scene.id)
         let done = home.completedScene == scene.id
+        let active = scene.isActive
         Button { home.runScene(scene.id) } label: {
             HStack(spacing: 10) {
                 Group {
@@ -519,22 +571,32 @@ struct HomeSceneButton: View {
                     else { Image(systemName: done ? "checkmark.circle.fill" : HomeControlRules.sceneIcon(for: scene.name)) }
                 }
                 .font(.title3).frame(width: 28)
-                .foregroundStyle(scene.isFeatured ? Color.white : theme.accent)
-                Text(scene.name).font(.headline).multilineTextAlignment(.leading)
-                    .foregroundStyle(scene.isFeatured ? Color.white : Color.primary)
+                .foregroundStyle(active ? Color.white : theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(scene.name).font(.headline).multilineTextAlignment(.leading)
+                        .foregroundStyle(active ? Color.white : Color.primary)
+                    if active {
+                        Text("Active").font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.85))
+                    }
+                }
                 Spacer(minLength: 0)
             }
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-            .background(scene.isFeatured ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.background),
+            .background(active ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.background),
                         in: RoundedRectangle(cornerRadius: HippoLayout.cornerRadius))
-            .overlay { RoundedRectangle(cornerRadius: HippoLayout.cornerRadius).strokeBorder(Color.primary.opacity(0.08)) }
+            .overlay {
+                RoundedRectangle(cornerRadius: HippoLayout.cornerRadius)
+                    .strokeBorder(scene.isFeatured && !active ? theme.accent.opacity(0.5) : Color.primary.opacity(0.08),
+                                  lineWidth: scene.isFeatured && !active ? 1.5 : 1)
+            }
             .contentShape(RoundedRectangle(cornerRadius: HippoLayout.cornerRadius))
+            .animation(.easeInOut(duration: 0.2), value: active)
         }
         .buttonStyle(.plain)
         .disabled(running)
         .accessibilityLabel("Run \(scene.name)")
-        .accessibilityValue(running ? "Running" : done ? "Done" : "")
+        .accessibilityValue(running ? "Running" : active ? "Active" : done ? "Done" : "")
     }
 }
 
@@ -592,7 +654,7 @@ struct HomeRoomCard: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(room.name).font(.headline)
-                    Text(HomeControlRules.lightSummary(room.controls)).font(.caption).foregroundStyle(.secondary)
+                    Text(HomeControlRules.roomSummary(room.controls)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 if lights.count > 1 {

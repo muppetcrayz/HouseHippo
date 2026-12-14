@@ -116,9 +116,9 @@ Calendar file reading and parsing run on a cancellable background task, with a p
 
 On iPhone and iPad, open **More → Home** and allow Home access when prompted. HouseHippo opens the home named **Turner** (or the only home); if the account has several homes, pick one from the menu at the top. That choice stays on this device.
 
-- **Scenes** run with one tap. **Evening Lights** and **Lights Off** are listed first and highlighted; every other scene from the Home app follows alphabetically. Scenes that only exist inside an automation, and built-in scenes with no actions, are hidden.
+- **Scenes** run with one tap. **Evening Lights** and **Lights Off** are listed first and outlined; every other scene from the Home app follows alphabetically. As in the Home app, a scene is filled and marked **Active** while every accessory matches it, so Lights Off shows as active when all its lights are off. An accessory that isn't responding keeps a scene from showing as active. Scenes that only exist inside an automation, and built-in scenes with no actions, are hidden.
 - **Climate** shows each sensor's temperature, humidity, air quality, PM2.5 and CO₂ when the sensor reports them. Temperatures follow the device's unit setting.
-- **Rooms** lists the lights, outlets, and switches in each Home app room, with on/off switches, a brightness slider for dimmable lights, and **All on**/**All off** for rooms with more than one light. Accessories that aren't responding say **No Response**.
+- **Rooms** lists the lights, outlets, and switches in each Home app room (an outlet or switch set to **Display As: Light** in the Home app counts as a light), with on/off switches, a brightness slider for dimmable lights, and **All on**/**All off** for rooms with more than one light. Accessories that aren't responding say **No Response**.
 - **Automations** lists the Home app's automations with their schedule (for example, "Evening Lights · 2 hours before sunset") and whether each is on. They are read-only here; change them in the Home app.
 
 Once Home access is granted, the Dashboard shows a lights card with the Evening Lights and Lights Off buttons, how many lights are on, and the living-room reading (the sensor that reports air quality). The card appears only on devices where Home was opened and allowed, so the Dashboard never asks for Home access itself.

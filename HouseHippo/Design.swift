@@ -11,6 +11,7 @@ struct HippoField: View {
     var autofocus = false
     var multiline = false
     @FocusState private var focused: Bool
+    @Environment(\.hippoTheme) private var theme
     init(_ label: String, text: Binding<String>, prompt: String = "Enter a value", autofocus: Bool = false, multiline: Bool = false) {
         self.label = label; _text = text; self.prompt = prompt; self.autofocus = autofocus; self.multiline = multiline
     }
@@ -23,7 +24,7 @@ struct HippoField: View {
                 .padding(.horizontal, 11).padding(.vertical, 10)
                 .frame(minHeight: 44)
                 .background(.background, in: RoundedRectangle(cornerRadius: 9))
-                .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(focused ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: focused ? 2 : 1) }
+                .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(focused ? theme.controlAccent : Color.secondary.opacity(0.4), lineWidth: focused ? 2 : 1) }
                 .focused($focused).accessibilityLabel(label)
                 .onAppear { if autofocus { focused = true } }
         }.padding(.vertical, 2)
@@ -35,6 +36,7 @@ struct HippoTextArea: View {
     @Binding var text: String
     var height: CGFloat = 110
     @FocusState private var focused: Bool
+    @Environment(\.hippoTheme) private var theme
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -42,7 +44,7 @@ struct HippoTextArea: View {
                 .scrollContentBackground(.hidden)
                 .padding(6).frame(minHeight: height, maxHeight: height)
                 .background(.background, in: RoundedRectangle(cornerRadius: 9))
-                .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(focused ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: focused ? 2 : 1) }
+                .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(focused ? theme.controlAccent : Color.secondary.opacity(0.4), lineWidth: focused ? 2 : 1) }
                 .focused($focused).accessibilityLabel(label)
         }.padding(.vertical, 2)
     }
@@ -163,6 +165,9 @@ enum HippoTheme: String, CaseIterable, Identifiable {
         case .lavender: Color(light: 0x7652B0, dark: 0xA98BE0) // purple
         }
     }
+    /// Focus outlines and Mac sidebar icons. Classic keeps the system accent it has always used (the Mac's
+    /// own accent color, blue by default); other themes use their accent, which `.tint` alone can't reach there.
+    var controlAccent: Color { self == .classic ? .accentColor : accent }
     /// Page and card surfaces; nil keeps the system colors Classic has always used. Text stays the system
     /// color: overriding it would also replace the tint on bordered and toolbar buttons.
     var palette: HippoPalette? {

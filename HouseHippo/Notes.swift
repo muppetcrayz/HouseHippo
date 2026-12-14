@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TaskNoteSection: View {
+    @Environment(\.hippoTheme) private var theme
     @Binding var reminder: Reminder
     @State private var previewing = true
     @FocusState private var editing: Bool
@@ -50,7 +51,7 @@ struct TaskNoteSection: View {
                             .padding(8)
                             .frame(height: editorHeight)
                             .background(.background, in: RoundedRectangle(cornerRadius: 9))
-                            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(editing ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: editing ? 2 : 1) }
+                            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(editing ? theme.controlAccent : Color.secondary.opacity(0.4), lineWidth: editing ? 2 : 1) }
                             .focused($editing)
                             .accessibilityLabel("Markdown task note")
                     }

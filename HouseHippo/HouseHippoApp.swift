@@ -1481,21 +1481,21 @@ struct HouseHippoHome: View {
                         .accessibilityLabel("Search household")
                     }.padding(18)
                     List(selection: Binding<Int?>(get: { selectedTab }, set: { if let value = $0 { selectedTab = value } })) {
-                        Label("Dashboard", systemImage: "house").tag(2)
-                        Label("Tasks", systemImage: "checklist").tag(1)
+                        HippoSidebarLabel("Dashboard", systemImage: "house").tag(2)
+                        HippoSidebarLabel("Tasks", systemImage: "checklist").tag(1)
                         Section("Life Management") {
-                            Label("Waiting For", systemImage: "clock").tag(6)
-                            Label("Checklists", systemImage: "list.bullet.clipboard").tag(13)
-                            Label("Inbox", systemImage: "tray").tag(14)
-                            Label("Weekly Review", systemImage: "calendar.badge.checkmark").tag(15)
-                            Label("Borrowing & Lending", systemImage: "arrow.left.arrow.right").tag(7)
-                            Label("Last Time", systemImage: "calendar.badge.clock").tag(8)
-                            Label("Inventory", systemImage: "archivebox").tag(9)
-                            Label("Finances", systemImage: "creditcard").tag(10)
-                            Label("Budget", systemImage: "chart.pie").tag(12)
+                            HippoSidebarLabel("Waiting For", systemImage: "clock").tag(6)
+                            HippoSidebarLabel("Checklists", systemImage: "list.bullet.clipboard").tag(13)
+                            HippoSidebarLabel("Inbox", systemImage: "tray").tag(14)
+                            HippoSidebarLabel("Weekly Review", systemImage: "calendar.badge.checkmark").tag(15)
+                            HippoSidebarLabel("Borrowing & Lending", systemImage: "arrow.left.arrow.right").tag(7)
+                            HippoSidebarLabel("Last Time", systemImage: "calendar.badge.clock").tag(8)
+                            HippoSidebarLabel("Inventory", systemImage: "archivebox").tag(9)
+                            HippoSidebarLabel("Finances", systemImage: "creditcard").tag(10)
+                            HippoSidebarLabel("Budget", systemImage: "chart.pie").tag(12)
                         }
-                        Label("Notes", systemImage: "note.text").tag(11)
-                        Label("Meals", systemImage: "fork.knife").tag(5)
+                        HippoSidebarLabel("Notes", systemImage: "note.text").tag(11)
+                        HippoSidebarLabel("Meals", systemImage: "fork.knife").tag(5)
                     }.listStyle(.sidebar)
                 }.navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 250)
             } detail: {
@@ -1574,6 +1574,27 @@ struct HippoMorePage: View {
         .navigationTitle("More")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("more-page")
+    }
+}
+#endif
+
+#if os(macOS)
+/// A Mac sidebar row. macOS draws sidebar icons in the system accent color and ignores the app tint
+/// (and listItemTint), so themed modes color the icon directly; Classic keeps the system look.
+struct HippoSidebarLabel: View {
+    let title: String
+    let systemImage: String
+    @Environment(\.hippoTheme) private var theme
+    init(_ title: String, systemImage: String) { self.title = title; self.systemImage = systemImage }
+    var body: some View {
+        if theme.palette == nil {
+            Label(title, systemImage: systemImage)
+        } else {
+            Label { Text(title) } icon: {
+                Image(systemName: systemImage).symbolRenderingMode(.monochrome).foregroundStyle(theme.accent)
+            }
+            .listItemTint(.fixed(theme.accent))
+        }
     }
 }
 #endif
@@ -2162,7 +2183,7 @@ struct MealsPage: View {
             Spacer(minLength: 0)
         }
         .padding(12).frame(maxWidth: .infinity, minHeight: 108, alignment: .topLeading)
-        .background(targetedDay == day ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: HippoLayout.cornerRadius))
+        .background(targetedDay == day ? theme.controlAccent.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: HippoLayout.cornerRadius))
         .hippoCard(border: isToday ? theme.accent : Color.primary.opacity(0.08), lineWidth: isToday ? 2 : 1)
         .onDrop(of: [UTType.houseHippoMealDay], isTargeted: Binding(
             get: { targetedDay == day },

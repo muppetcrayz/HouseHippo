@@ -6,24 +6,7 @@
 	objectVersion = 56;
 	objects = {
 
-/* Begin PBXContainerItemProxy section */
-		AE0000000000000000000001 = {isa = PBXContainerItemProxy; containerPortal = A00000000000000000000001; proxyType = 1; remoteGlobalIDString = A00000000000000000000005; remoteInfo = HouseHippo; };
-/* End PBXContainerItemProxy section */
-/* Begin PBXTargetDependency section */
-		AE0000000000000000000002 = {isa = PBXTargetDependency; target = A00000000000000000000005; targetProxy = AE0000000000000000000001; };
-/* End PBXTargetDependency section */
 /* Begin PBXBuildFile section */
-		AE6000000000000000000001 /* HouseHippo/Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE6000000000000000000002 /* HouseHippo/Search.swift */; };
-		AC0000000000000000000012 = {isa = PBXBuildFile; fileRef = AE6000000000000000000002; };
-		AC0000000000000000000013 = {isa = PBXBuildFile; fileRef = AE7000000000000000000002; };
-		AC0000000000000000000014 = {isa = PBXBuildFile; fileRef = AE9000000000000000000002; };
-		AE9000000000000000000001 /* HouseHippo/DashboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9000000000000000000002 /* HouseHippo/DashboardLayout.swift */; };
-		AE7000000000000000000001 /* HouseHippo/HomeControlModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7000000000000000000002 /* HouseHippo/HomeControlModel.swift */; };
-		AE8000000000000000000001 /* HouseHippo/HomeControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE8000000000000000000002 /* HouseHippo/HomeControl.swift */; };
-		AE5000000000000000000001 /* HouseHippo/SearchModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE5000000000000000000002 /* HouseHippo/SearchModel.swift */; };
-		AC0000000000000000000011 = {isa = PBXBuildFile; fileRef = AE5000000000000000000002; };
-		993000000000000000000001 = {isa = PBXBuildFile; fileRef = 993000000000000000000002; };
-		993000000000000000000003 = {isa = PBXBuildFile; fileRef = 993000000000000000000002; };
 		910000000000000000000001 /* HouseHippo/SyncPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 910000000000000000000002 /* HouseHippo/SyncPolicy.swift */; };
 		930000000000000000000001 /* HouseHippo/AppleRemindersSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930000000000000000000002 /* HouseHippo/AppleRemindersSync.swift */; };
 		940000000000000000000001 /* HouseHippo/AppleSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940000000000000000000002 /* HouseHippo/AppleSync.swift */; };
@@ -34,39 +17,54 @@
 		990000000000000000000001 /* HouseHippo/InventoryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 990000000000000000000002 /* HouseHippo/InventoryModel.swift */; };
 		991000000000000000000001 /* HouseHippo/Inventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 991000000000000000000002 /* HouseHippo/Inventory.swift */; };
 		992000000000000000000001 /* HouseHippo/Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 992000000000000000000002 /* HouseHippo/Design.swift */; };
+		993000000000000000000001 /* HouseHippo/DashboardCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 993000000000000000000002 /* HouseHippo/DashboardCalendar.swift */; };
+		993000000000000000000003 /* HouseHippo/DashboardCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 993000000000000000000002 /* HouseHippo/DashboardCalendar.swift */; };
 		A00000000000000000000010 /* HouseHippo/HouseHippoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000008 /* HouseHippo/HouseHippoApp.swift */; };
+		AC0000000000000000000000 /* HouseHippo/AppleRemindersSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930000000000000000000002 /* HouseHippo/AppleRemindersSync.swift */; };
+		AC0000000000000000000001 /* HouseHippo/AppleSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940000000000000000000002 /* HouseHippo/AppleSync.swift */; };
+		AC0000000000000000000002 /* HouseHippo/CloudStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000002 /* HouseHippo/CloudStore.swift */; };
+		AC0000000000000000000003 /* HouseHippo/Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 950000000000000000000002 /* HouseHippo/Dashboard.swift */; };
+		AC0000000000000000000004 /* HouseHippo/Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = 992000000000000000000002 /* HouseHippo/Design.swift */; };
+		AC0000000000000000000005 /* HouseHippo/Groceries.swift in Sources */ = {isa = PBXBuildFile; fileRef = 970000000000000000000002 /* HouseHippo/Groceries.swift */; };
+		AC0000000000000000000006 /* HouseHippo/GroceryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 960000000000000000000002 /* HouseHippo/GroceryModel.swift */; };
+		AC0000000000000000000007 /* HouseHippo/HouseHippoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000008 /* HouseHippo/HouseHippoApp.swift */; };
+		AC0000000000000000000008 /* HouseHippo/HouseholdSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000004 /* HouseHippo/HouseholdSharing.swift */; };
+		AC0000000000000000000009 /* HouseHippo/Inventory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 991000000000000000000002 /* HouseHippo/Inventory.swift */; };
+		AC000000000000000000000A /* HouseHippo/InventoryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 990000000000000000000002 /* HouseHippo/InventoryModel.swift */; };
+		AC000000000000000000000B /* HouseHippo/Notes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000002 /* HouseHippo/Notes.swift */; };
+		AC000000000000000000000C /* HouseHippo/Recurrence.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000002 /* HouseHippo/Recurrence.swift */; };
+		AC000000000000000000000D /* HouseHippo/SyncPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 910000000000000000000002 /* HouseHippo/SyncPolicy.swift */; };
+		AC000000000000000000000E /* HouseHippo/WaitingFor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 980000000000000000000002 /* HouseHippo/WaitingFor.swift */; };
+		AC000000000000000000000F /* Tests/Native/ModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB000000000000000000000F /* Tests/Native/ModelTests.swift */; };
+		AC0000000000000000000010 /* Tests/Native/StorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000010 /* Tests/Native/StorageTests.swift */; };
+		AC0000000000000000000011 /* HouseHippo/SearchModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE5000000000000000000002 /* HouseHippo/SearchModel.swift */; };
+		AC0000000000000000000012 /* HouseHippo/Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE6000000000000000000002 /* HouseHippo/Search.swift */; };
+		AC0000000000000000000013 /* HouseHippo/HomeControlModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7000000000000000000002 /* HouseHippo/HomeControlModel.swift */; };
+		AC0000000000000000000014 /* HouseHippo/DashboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9000000000000000000002 /* HouseHippo/DashboardLayout.swift */; };
+		AD0000000000000000000002 /* Tests/UI/HouseHippoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0000000000000000000001 /* Tests/UI/HouseHippoUITests.swift */; };
+		AE5000000000000000000001 /* HouseHippo/SearchModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE5000000000000000000002 /* HouseHippo/SearchModel.swift */; };
+		AE6000000000000000000001 /* HouseHippo/Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE6000000000000000000002 /* HouseHippo/Search.swift */; };
+		AE7000000000000000000001 /* HouseHippo/HomeControlModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7000000000000000000002 /* HouseHippo/HomeControlModel.swift */; };
+		AE8000000000000000000001 /* HouseHippo/HomeControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE8000000000000000000002 /* HouseHippo/HomeControl.swift */; };
+		AE9000000000000000000001 /* HouseHippo/DashboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9000000000000000000002 /* HouseHippo/DashboardLayout.swift */; };
 		B00000000000000000000001 /* HouseHippo/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002 /* HouseHippo/Assets.xcassets */; };
 		C00000000000000000000001 /* HouseHippo/CloudStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000002 /* HouseHippo/CloudStore.swift */; };
 		C00000000000000000000003 /* HouseHippo/HouseholdSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000004 /* HouseHippo/HouseholdSharing.swift */; };
 		D00000000000000000000001 /* HouseHippo/Recurrence.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000002 /* HouseHippo/Recurrence.swift */; };
 		E00000000000000000000001 /* HouseHippo/Notes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00000000000000000000002 /* HouseHippo/Notes.swift */; };
-		AC0000000000000000000000 = {isa = PBXBuildFile; fileRef = 930000000000000000000002; };
-		AC0000000000000000000001 = {isa = PBXBuildFile; fileRef = 940000000000000000000002; };
-		AC0000000000000000000002 = {isa = PBXBuildFile; fileRef = C00000000000000000000002; };
-		AC0000000000000000000003 = {isa = PBXBuildFile; fileRef = 950000000000000000000002; };
-		AC0000000000000000000004 = {isa = PBXBuildFile; fileRef = 992000000000000000000002; };
-		AC0000000000000000000005 = {isa = PBXBuildFile; fileRef = 970000000000000000000002; };
-		AC0000000000000000000006 = {isa = PBXBuildFile; fileRef = 960000000000000000000002; };
-		AC0000000000000000000007 = {isa = PBXBuildFile; fileRef = A00000000000000000000008; };
-		AC0000000000000000000008 = {isa = PBXBuildFile; fileRef = C00000000000000000000004; };
-		AC0000000000000000000009 = {isa = PBXBuildFile; fileRef = 991000000000000000000002; };
-		AC000000000000000000000A = {isa = PBXBuildFile; fileRef = 990000000000000000000002; };
-		AC000000000000000000000B = {isa = PBXBuildFile; fileRef = E00000000000000000000002; };
-		AC000000000000000000000C = {isa = PBXBuildFile; fileRef = D00000000000000000000002; };
-		AC000000000000000000000D = {isa = PBXBuildFile; fileRef = 910000000000000000000002; };
-		AC000000000000000000000E = {isa = PBXBuildFile; fileRef = 980000000000000000000002; };
-		AC000000000000000000000F = {isa = PBXBuildFile; fileRef = AB000000000000000000000F; };
-		AC0000000000000000000010 = {isa = PBXBuildFile; fileRef = AB0000000000000000000010; };
-		AD0000000000000000000002 = {isa = PBXBuildFile; fileRef = AD0000000000000000000001; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		AE0000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A00000000000000000000005;
+			remoteInfo = HouseHippo;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
-		AE9000000000000000000002 /* HouseHippo/DashboardLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/DashboardLayout.swift; sourceTree = "<group>"; };
-		AE7000000000000000000002 /* HouseHippo/HomeControlModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/HomeControlModel.swift; sourceTree = "<group>"; };
-		AE8000000000000000000002 /* HouseHippo/HomeControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/HomeControl.swift; sourceTree = "<group>"; };
-		AE6000000000000000000002 /* HouseHippo/Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/Search.swift; sourceTree = "<group>"; };
-		AE5000000000000000000002 /* HouseHippo/SearchModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/SearchModel.swift; sourceTree = "<group>"; };
-		993000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/DashboardCalendar.swift; sourceTree = "<group>"; };
 		910000000000000000000002 /* HouseHippo/SyncPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/SyncPolicy.swift; sourceTree = "<group>"; };
 		930000000000000000000002 /* HouseHippo/AppleRemindersSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/AppleRemindersSync.swift; sourceTree = "<group>"; };
 		940000000000000000000002 /* HouseHippo/AppleSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/AppleSync.swift; sourceTree = "<group>"; };
@@ -77,18 +75,24 @@
 		990000000000000000000002 /* HouseHippo/InventoryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/InventoryModel.swift; sourceTree = "<group>"; };
 		991000000000000000000002 /* HouseHippo/Inventory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/Inventory.swift; sourceTree = "<group>"; };
 		992000000000000000000002 /* HouseHippo/Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/Design.swift; sourceTree = "<group>"; };
+		993000000000000000000002 /* HouseHippo/DashboardCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/DashboardCalendar.swift; sourceTree = "<group>"; };
 		A00000000000000000000008 /* HouseHippo/HouseHippoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/HouseHippoApp.swift; sourceTree = "<group>"; };
 		A00000000000000000000009 /* HouseHippo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = HouseHippo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA1000000000000000000002 /* HouseHippoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = HouseHippoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA2000000000000000000002 /* HouseHippoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = HouseHippoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB000000000000000000000F /* Tests/Native/ModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/Native/ModelTests.swift; sourceTree = "<group>"; };
+		AB0000000000000000000010 /* Tests/Native/StorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/Native/StorageTests.swift; sourceTree = "<group>"; };
+		AD0000000000000000000001 /* Tests/UI/HouseHippoUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/UI/HouseHippoUITests.swift; sourceTree = "<group>"; };
+		AE5000000000000000000002 /* HouseHippo/SearchModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/SearchModel.swift; sourceTree = "<group>"; };
+		AE6000000000000000000002 /* HouseHippo/Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/Search.swift; sourceTree = "<group>"; };
+		AE7000000000000000000002 /* HouseHippo/HomeControlModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/HomeControlModel.swift; sourceTree = "<group>"; };
+		AE8000000000000000000002 /* HouseHippo/HomeControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/HomeControl.swift; sourceTree = "<group>"; };
+		AE9000000000000000000002 /* HouseHippo/DashboardLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/DashboardLayout.swift; sourceTree = "<group>"; };
 		B00000000000000000000002 /* HouseHippo/Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = HouseHippo/Assets.xcassets; sourceTree = "<group>"; };
 		C00000000000000000000002 /* HouseHippo/CloudStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/CloudStore.swift; sourceTree = "<group>"; };
 		C00000000000000000000004 /* HouseHippo/HouseholdSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/HouseholdSharing.swift; sourceTree = "<group>"; };
 		D00000000000000000000002 /* HouseHippo/Recurrence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/Recurrence.swift; sourceTree = "<group>"; };
 		E00000000000000000000002 /* HouseHippo/Notes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseHippo/Notes.swift; sourceTree = "<group>"; };
-		AB000000000000000000000F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/Native/ModelTests.swift; sourceTree = "<group>"; };
-		AB0000000000000000000010 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/Native/StorageTests.swift; sourceTree = "<group>"; };
-		AD0000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/UI/HouseHippoUITests.swift; sourceTree = "<group>"; };
-		AA1000000000000000000002 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = HouseHippoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		AA2000000000000000000002 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = HouseHippoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -99,8 +103,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AA1000000000000000000004 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		AA2000000000000000000004 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AA1000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA2000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -116,7 +132,7 @@
 				960000000000000000000002 /* HouseHippo/GroceryModel.swift */,
 				950000000000000000000002 /* HouseHippo/Dashboard.swift */,
 				AE9000000000000000000002 /* HouseHippo/DashboardLayout.swift */,
-				993000000000000000000002,
+				993000000000000000000002 /* HouseHippo/DashboardCalendar.swift */,
 				940000000000000000000002 /* HouseHippo/AppleSync.swift */,
 				930000000000000000000002 /* HouseHippo/AppleRemindersSync.swift */,
 				910000000000000000000002 /* HouseHippo/SyncPolicy.swift */,
@@ -137,14 +153,23 @@
 		A00000000000000000000004 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-		AA2000000000000000000002,
-		AA1000000000000000000002,
+				AA2000000000000000000002 /* HouseHippoUITests.xctest */,
+				AA1000000000000000000002 /* HouseHippoTests.xctest */,
 				A00000000000000000000009 /* HouseHippo.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		AF0000000000000000000001 /* Tests */ = {isa = PBXGroup; children = (AB000000000000000000000F,AB0000000000000000000010,AD0000000000000000000001,); name = Tests; sourceTree = "<group>"; };
+		AF0000000000000000000001 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				AB000000000000000000000F /* Tests/Native/ModelTests.swift */,
+				AB0000000000000000000010 /* Tests/Native/StorageTests.swift */,
+				AD0000000000000000000001 /* Tests/UI/HouseHippoUITests.swift */,
+			);
+			name = Tests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -165,8 +190,41 @@
 			productReference = A00000000000000000000009 /* HouseHippo.app */;
 			productType = "com.apple.product-type.application";
 		};
-		AA1000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = AA1000000000000000000006; buildPhases = (AA1000000000000000000003,AA1000000000000000000004,AA1000000000000000000005,); buildRules = (); dependencies = (); name = HouseHippoTests; productName = HouseHippoTests; productReference = AA1000000000000000000002; productType = "com.apple.product-type.bundle.unit-test"; };
-		AA2000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = AA2000000000000000000006; buildPhases = (AA2000000000000000000003,AA2000000000000000000004,AA2000000000000000000005,); buildRules = (); dependencies = (AE0000000000000000000002,); name = HouseHippoUITests; productName = HouseHippoUITests; productReference = AA2000000000000000000002; productType = "com.apple.product-type.bundle.ui-testing"; };
+		AA1000000000000000000001 /* HouseHippoTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA1000000000000000000006 /* Build configuration list for PBXNativeTarget "HouseHippoTests" */;
+			buildPhases = (
+				AA1000000000000000000003 /* Sources */,
+				AA1000000000000000000004 /* Frameworks */,
+				AA1000000000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HouseHippoTests;
+			productName = HouseHippoTests;
+			productReference = AA1000000000000000000002 /* HouseHippoTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		AA2000000000000000000001 /* HouseHippoUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA2000000000000000000006 /* Build configuration list for PBXNativeTarget "HouseHippoUITests" */;
+			buildPhases = (
+				AA2000000000000000000003 /* Sources */,
+				AA2000000000000000000004 /* Frameworks */,
+				AA2000000000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AE0000000000000000000002 /* PBXTargetDependency */,
+			);
+			name = HouseHippoUITests;
+			productName = HouseHippoUITests;
+			productReference = AA2000000000000000000002 /* HouseHippoUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -202,8 +260,8 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-		AA2000000000000000000001,
-		AA1000000000000000000001,
+				AA2000000000000000000001 /* HouseHippoUITests */,
+				AA1000000000000000000001 /* HouseHippoTests */,
 				A00000000000000000000005 /* HouseHippo */,
 			);
 		};
@@ -218,8 +276,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AA1000000000000000000005 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		AA2000000000000000000005 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AA1000000000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA2000000000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -235,7 +305,7 @@
 				960000000000000000000001 /* HouseHippo/GroceryModel.swift in Sources */,
 				950000000000000000000001 /* HouseHippo/Dashboard.swift in Sources */,
 				AE9000000000000000000001 /* HouseHippo/DashboardLayout.swift in Sources */,
-				993000000000000000000001,
+				993000000000000000000001 /* HouseHippo/DashboardCalendar.swift in Sources */,
 				940000000000000000000001 /* HouseHippo/AppleSync.swift in Sources */,
 				930000000000000000000001 /* HouseHippo/AppleRemindersSync.swift in Sources */,
 				910000000000000000000001 /* HouseHippo/SyncPolicy.swift in Sources */,
@@ -251,11 +321,61 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AA1000000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (993000000000000000000003,AC0000000000000000000000,AC0000000000000000000001,AC0000000000000000000002,AC0000000000000000000003,AC0000000000000000000004,AC0000000000000000000005,AC0000000000000000000006,AC0000000000000000000007,AC0000000000000000000008,AC0000000000000000000009,AC000000000000000000000A,AC000000000000000000000B,AC000000000000000000000C,AC000000000000000000000D,AC000000000000000000000E,AC000000000000000000000F,AC0000000000000000000010,AC0000000000000000000011,AC0000000000000000000012,AC0000000000000000000013,AC0000000000000000000014,); runOnlyForDeploymentPostprocessing = 0; };
-		AA2000000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AD0000000000000000000002,); runOnlyForDeploymentPostprocessing = 0; };
+		AA1000000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				993000000000000000000003 /* HouseHippo/DashboardCalendar.swift in Sources */,
+				AC0000000000000000000000 /* HouseHippo/AppleRemindersSync.swift in Sources */,
+				AC0000000000000000000001 /* HouseHippo/AppleSync.swift in Sources */,
+				AC0000000000000000000002 /* HouseHippo/CloudStore.swift in Sources */,
+				AC0000000000000000000003 /* HouseHippo/Dashboard.swift in Sources */,
+				AC0000000000000000000004 /* HouseHippo/Design.swift in Sources */,
+				AC0000000000000000000005 /* HouseHippo/Groceries.swift in Sources */,
+				AC0000000000000000000006 /* HouseHippo/GroceryModel.swift in Sources */,
+				AC0000000000000000000007 /* HouseHippo/HouseHippoApp.swift in Sources */,
+				AC0000000000000000000008 /* HouseHippo/HouseholdSharing.swift in Sources */,
+				AC0000000000000000000009 /* HouseHippo/Inventory.swift in Sources */,
+				AC000000000000000000000A /* HouseHippo/InventoryModel.swift in Sources */,
+				AC000000000000000000000B /* HouseHippo/Notes.swift in Sources */,
+				AC000000000000000000000C /* HouseHippo/Recurrence.swift in Sources */,
+				AC000000000000000000000D /* HouseHippo/SyncPolicy.swift in Sources */,
+				AC000000000000000000000E /* HouseHippo/WaitingFor.swift in Sources */,
+				AC000000000000000000000F /* Tests/Native/ModelTests.swift in Sources */,
+				AC0000000000000000000010 /* Tests/Native/StorageTests.swift in Sources */,
+				AC0000000000000000000011 /* HouseHippo/SearchModel.swift in Sources */,
+				AC0000000000000000000012 /* HouseHippo/Search.swift in Sources */,
+				AC0000000000000000000013 /* HouseHippo/HomeControlModel.swift in Sources */,
+				AC0000000000000000000014 /* HouseHippo/DashboardLayout.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA2000000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AD0000000000000000000002 /* Tests/UI/HouseHippoUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		AE0000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A00000000000000000000005 /* HouseHippo */;
+			targetProxy = AE0000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		08E819EF30DB320C00AF1D66 /* UITesting */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = HouseHippoTests;
+			};
+			name = UITesting;
+		};
 		A00000000000000000000006 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -279,8 +399,6 @@
 		A0000000000000000000000E /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = HouseHippo/HouseHippoiOS.entitlements;
@@ -310,6 +428,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -352,10 +472,90 @@
 			};
 			name = Release;
 		};
-		AA1000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippoTests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; SUPPORTED_PLATFORMS = "macosx iphonesimulator iphoneos"; SDKROOT = auto; MACOSX_DEPLOYMENT_TARGET = 14.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = E25BK4VCB2; ENABLE_HARDENED_RUNTIME = NO; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG HOUSEHIPPO_TESTING";}; name = Debug; };
-		AA1000000000000000000008 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippoTests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; SUPPORTED_PLATFORMS = "macosx iphonesimulator iphoneos"; SDKROOT = auto; MACOSX_DEPLOYMENT_TARGET = 14.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = E25BK4VCB2; ENABLE_HARDENED_RUNTIME = NO; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG HOUSEHIPPO_TESTING";}; name = Release; };
-		AA2000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippoUITests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; SUPPORTED_PLATFORMS = macosx; SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 14.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = E25BK4VCB2; ENABLE_HARDENED_RUNTIME = NO; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; TEST_TARGET_NAME = HouseHippo;}; name = Debug; };
-		AA2000000000000000000008 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippoUITests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; SUPPORTED_PLATFORMS = macosx; SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 14.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = E25BK4VCB2; ENABLE_HARDENED_RUNTIME = NO; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; TEST_TARGET_NAME = HouseHippo;}; name = Release; };
+		AA1000000000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = E25BK4VCB2;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippoTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "macosx iphonesimulator iphoneos";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG HOUSEHIPPO_TESTING";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AA1000000000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = E25BK4VCB2;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippoTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "macosx iphonesimulator iphoneos";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG HOUSEHIPPO_TESTING";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		AA2000000000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = E25BK4VCB2;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippoUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = HouseHippo;
+			};
+			name = Debug;
+		};
+		AA2000000000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = E25BK4VCB2;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippoUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = HouseHippo;
+			};
+			name = Release;
+		};
 		AF1000000000000000000001 /* UITesting */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -368,16 +568,14 @@
 		AF1000000000000000000002 /* UITesting */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG HOUSEHIPPO_UI_TESTING";
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "";
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "";
-				CODE_SIGN_STYLE = Manual;
-				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 53;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = E25BK4VCB2;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
@@ -399,13 +597,37 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippo.UITesting;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG HOUSEHIPPO_UI_TESTING";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = UITesting;
 		};
-		AF1000000000000000000003 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippoUITests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; SUPPORTED_PLATFORMS = macosx; SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 14.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; TARGETED_DEVICE_FAMILY = "1,2"; CODE_SIGN_STYLE = Manual; CODE_SIGN_IDENTITY = "-"; DEVELOPMENT_TEAM = ""; ENABLE_HARDENED_RUNTIME = NO; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; TEST_TARGET_NAME = HouseHippo;}; name = UITesting; };
+		AF1000000000000000000003 /* UITesting */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.danturner.HouseHippoUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = HouseHippo;
+			};
+			name = UITesting;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -429,8 +651,26 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		AA1000000000000000000006 = {isa = XCConfigurationList; buildConfigurations = (AA1000000000000000000007,AA1000000000000000000008,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
-		AA2000000000000000000006 = {isa = XCConfigurationList; buildConfigurations = (AF1000000000000000000003,AA2000000000000000000007,AA2000000000000000000008,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		AA1000000000000000000006 /* Build configuration list for PBXNativeTarget "HouseHippoTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA1000000000000000000007 /* Debug */,
+				AA1000000000000000000008 /* Release */,
+				08E819EF30DB320C00AF1D66 /* UITesting */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		AA2000000000000000000006 /* Build configuration list for PBXNativeTarget "HouseHippoUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AF1000000000000000000003 /* UITesting */,
+				AA2000000000000000000007 /* Debug */,
+				AA2000000000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 /* End XCConfigurationList section */
 	};
 	rootObject = A00000000000000000000001 /* Project object */;

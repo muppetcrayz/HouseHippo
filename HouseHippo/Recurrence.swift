@@ -106,21 +106,39 @@ extension Reminder {
             let reference = isAllDay ? calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: max(now, nextDue)))!.addingTimeInterval(-1) : max(now, nextDue)
             let next: Date?
             if frequency == .custom && !isNotification {
-                let component: Calendar.Component = switch unit {
-                case .hours: .hour
-                case .days: .day
-                case .weeks: .weekOfYear
-                case .months: .month
-                }
-                let completion = isAllDay ? calendar.startOfDay(for: now) : now
-                next = calendar.date(byAdding: component, value: max(1, interval), to: completion)
-                    .flatMap { withinRecurrenceEnd($0) ? $0 : nil }
+                next = nextCompletionInterval(from: now, calendar: calendar)
             } else {
                 next = nextScheduledOccurrence(after: reference, calendar: calendar)
             }
             if let next { date = next }
             else { completed = true }
         }
+    }
+
+    func repeatingFromLastCompletion(calendar: Calendar = .current) -> Reminder? {
+        guard frequency == .weekly, !isNotification, !completed, weekdays.count == 1,
+              let lastCompleted else { return nil }
+        var changed = self
+        changed.frequency = .custom
+        changed.interval = weeklyStep
+        changed.unit = .weeks
+        guard let next = changed.nextCompletionInterval(from: lastCompleted, calendar: calendar) else { return nil }
+        changed.date = next
+        changed.recurrenceAnchor = next
+        changed.deferredUntil = nil
+        return changed
+    }
+
+    private func nextCompletionInterval(from completion: Date, calendar: Calendar) -> Date? {
+        let component: Calendar.Component = switch unit {
+        case .hours: .hour
+        case .days: .day
+        case .weeks: .weekOfYear
+        case .months: .month
+        }
+        let start = isAllDay ? calendar.startOfDay(for: completion) : completion
+        return calendar.date(byAdding: component, value: max(1, interval), to: start)
+            .flatMap { withinRecurrenceEnd($0) ? $0 : nil }
     }
 
     struct ImportedRule {

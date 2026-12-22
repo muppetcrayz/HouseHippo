@@ -544,6 +544,8 @@ struct HouseholdConfiguration: Codable, Equatable {
     var ownerTakeHomePercent = "100"
     var partnerTakeHomePercent = "100"
     var defaultInvestmentCents = 0
+    var defaultSavingsCents: Int?
+    var defaultAdditionalDebtCents: Int?
     var budgetStartDay: String
     var budgetEndDay: String // Exclusive.
     var midnightTasksAreAllDay = false
@@ -575,7 +577,8 @@ struct HouseholdConfiguration: Codable, Equatable {
     var isValid: Bool {
         let names = [ownerName, partnerName].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         return names.allSatisfy { !$0.isEmpty } && names[0].localizedCaseInsensitiveCompare(names[1]) != .orderedSame
-            && defaultInvestmentCents >= 0 && budgetStart < budgetEnd
+            && defaultInvestmentCents >= 0 && (defaultSavingsCents ?? 0) >= 0 && (defaultAdditionalDebtCents ?? 0) >= 0
+            && budgetStart < budgetEnd
             && MoneyEntry.dayString(budgetStart) == budgetStartDay && MoneyEntry.dayString(budgetEnd) == budgetEndDay
             && [ownerHourlyRate, partnerHourlyRate].allSatisfy { $0.isEmpty || BudgetPaycheck.number($0, maximum: 1_000_000, places: 2) != nil }
             && [ownerTakeHomePercent, partnerTakeHomePercent].allSatisfy { BudgetPaycheck.number($0, maximum: 100) != nil }
@@ -851,7 +854,21 @@ struct PayPeriodBudget: Identifiable, Codable, Equatable {
     var paychecks: [BudgetPaycheck] = []
     var additionalDebtCents = 0
     var investmentCents = 2500
+    // Older saved amounts have no record of whether they were edited. Keep them as overrides.
+    var usesDefaultInvestment: Bool?
     var savingsCents = 0
+    var usesDefaultSavings: Bool?
+    var usesDefaultAdditionalDebt: Bool?
+    var usesAllocationDefaults: Bool {
+        usesDefaultInvestment == true || usesDefaultSavings == true || usesDefaultAdditionalDebt == true
+    }
+    func applyingAllocationDefaults(_ configuration: HouseholdConfiguration) -> Self {
+        var budget = self
+        if usesDefaultInvestment == true { budget.investmentCents = configuration.defaultInvestmentCents }
+        if usesDefaultSavings == true { budget.savingsCents = configuration.defaultSavingsCents ?? 0 }
+        if usesDefaultAdditionalDebt == true { budget.additionalDebtCents = configuration.defaultAdditionalDebtCents ?? 0 }
+        return budget
+    }
     var extraSpendingCents: Int?
     var deferredBillKeys: [String]?
     var billsSnapshotCents: Int?
@@ -1491,11 +1508,11 @@ struct HouseHippoHome: View {
                             HippoSidebarLabel("Inbox", systemImage: "tray").tag(14)
                             HippoSidebarLabel("Inventory", systemImage: "archivebox").tag(9)
                             HippoSidebarLabel("Last Time", systemImage: "calendar.badge.clock").tag(8)
+                            HippoSidebarLabel("Meals", systemImage: "fork.knife").tag(5)
+                            HippoSidebarLabel("Notes", systemImage: "note.text").tag(11)
                             HippoSidebarLabel("Waiting For", systemImage: "clock").tag(6)
                             HippoSidebarLabel("Weekly Review", systemImage: "calendar.badge.checkmark").tag(15)
                         }
-                        HippoSidebarLabel("Notes", systemImage: "note.text").tag(11)
-                        HippoSidebarLabel("Meals", systemImage: "fork.knife").tag(5)
                     }.listStyle(.sidebar)
                 }.navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 250)
             } detail: {
@@ -1550,17 +1567,20 @@ struct HippoMorePage: View {
             // Group applies the clear row background to every row, letting the theme canvas show through.
             Group {
                 NavigationLink { HouseholdSearchView() } label: { Label("Search", systemImage: "magnifyingglass") }
-                NavigationLink { BorrowingLendingView() } label: { Label("Borrowing & Lending", systemImage: "arrow.left.arrow.right") }
-                NavigationLink { RecurringBillsView() } label: { Label("Budget", systemImage: "chart.pie") }
-                NavigationLink { ChecklistsView() } label: { Label("Checklists", systemImage: "list.bullet.clipboard") }
-                NavigationLink { FinancesView() } label: { Label("Finances", systemImage: "creditcard") }
-                NavigationLink { HomeControlView() } label: { Label("HomeKit", systemImage: "homekit") }
-                NavigationLink { InboxView() } label: { Label("Inbox", systemImage: "tray") }
-                NavigationLink { InventoryHome() } label: { Label("Inventory", systemImage: "archivebox") }
-                NavigationLink { LastTimeView() } label: { Label("Last Time", systemImage: "calendar.badge.clock") }
-                NavigationLink { NotesHome() } label: { Label("Notes", systemImage: "note.text") }
-                NavigationLink { WaitingForView() } label: { Label("Waiting For", systemImage: "clock") }
-                NavigationLink { HouseholdReviewView() } label: { Label("Weekly Review", systemImage: "calendar.badge.checkmark") }
+                Section("Life Management") {
+                    NavigationLink { BorrowingLendingView() } label: { Label("Borrowing & Lending", systemImage: "arrow.left.arrow.right") }
+                    NavigationLink { RecurringBillsView() } label: { Label("Budget", systemImage: "chart.pie") }
+                    NavigationLink { ChecklistsView() } label: { Label("Checklists", systemImage: "list.bullet.clipboard") }
+                    NavigationLink { FinancesView() } label: { Label("Finances", systemImage: "creditcard") }
+                    NavigationLink { HomeControlView() } label: { Label("HomeKit", systemImage: "homekit") }
+                    NavigationLink { InboxView() } label: { Label("Inbox", systemImage: "tray") }
+                    NavigationLink { InventoryHome() } label: { Label("Inventory", systemImage: "archivebox") }
+                    NavigationLink { LastTimeView() } label: { Label("Last Time", systemImage: "calendar.badge.clock") }
+                    NavigationLink { MealsPage(initialWeek: Date()) } label: { Label("Meals", systemImage: "fork.knife") }
+                    NavigationLink { NotesHome() } label: { Label("Notes", systemImage: "note.text") }
+                    NavigationLink { WaitingForView() } label: { Label("Waiting For", systemImage: "clock") }
+                    NavigationLink { HouseholdReviewView() } label: { Label("Weekly Review", systemImage: "calendar.badge.checkmark") }
+                }
                 NavigationLink { AppSettingsContent() } label: { Label("Settings", systemImage: "gearshape") }
                 NavigationLink { HippoAppearanceSettings() } label: { Label("Appearance", systemImage: "paintpalette") }
             }
@@ -1971,6 +1991,12 @@ struct ReminderEditor: View {
                             }
                         if reminder.frequency == .weekly {
                             WeeklyDaysPicker(reminder: $reminder)
+                            if !reminder.isNotification {
+                                Text("Weekly repeats on the selected weekdays. Use Custom interval to repeat from completion.").font(.caption).foregroundStyle(.secondary)
+                                if let updated = reminder.repeatingFromLastCompletion() {
+                                    Button("Repeat from last completion") { reminder = updated }
+                                }
+                            }
                         }
                         if reminder.frequency == .monthly { MonthlyRepeatPicker(reminder: $reminder) }
                         if reminder.frequency == .custom {

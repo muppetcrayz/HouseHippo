@@ -736,7 +736,8 @@ import CryptoKit
         } catch { report(error) }
     }
     func newPayPeriodBudget(startDay: String) throws -> PayPeriodBudget {
-        PayPeriodBudget(startDay: startDay, investmentCents: try householdConfiguration().defaultInvestmentCents)
+        PayPeriodBudget(startDay: startDay, usesDefaultInvestment: true, usesDefaultSavings: true, usesDefaultAdditionalDebt: true)
+            .applyingAllocationDefaults(try householdConfiguration())
     }
 
     func paydayAnchor() throws -> String? {
@@ -763,11 +764,17 @@ import CryptoKit
         try put(JSONEncoder().encode(changes.sorted { $0.startDay < $1.startDay }), key: "payment.scheduleChanges")
     }
     func savedPayPeriodBudgets() throws -> [PayPeriodBudget] {
-        try waitingValues(PayPeriodBudget.self, prefix: "payment.budget.")
+        let budgets = try waitingValues(PayPeriodBudget.self, prefix: "payment.budget.")
+        guard budgets.contains(where: \.usesAllocationDefaults) else { return budgets }
+        let configuration = try householdConfiguration()
+        return budgets.map { $0.applyingAllocationDefaults(configuration) }
     }
 
     func payPeriodBudget(startDay: String) throws -> PayPeriodBudget? {
-        try read("payment.budget." + startDay).map { try JSONDecoder().decode(PayPeriodBudget.self, from: $0) }
+        guard let data = try read("payment.budget." + startDay) else { return nil }
+        let budget = try JSONDecoder().decode(PayPeriodBudget.self, from: data)
+        guard budget.usesAllocationDefaults else { return budget }
+        return budget.applyingAllocationDefaults(try householdConfiguration())
     }
     func savePayPeriodBudget(_ budget: PayPeriodBudget) throws {
         try put(JSONEncoder().encode(budget), key: "payment.budget." + budget.startDay)

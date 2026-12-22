@@ -1242,6 +1242,8 @@ struct RecurringBillsView: View {
     @State private var showingBudgetSettings = false
     @State private var budgetDefaults = HouseholdConfiguration()
     @State private var defaultInvestment = "0.00"
+    @State private var defaultSavings = "0.00"
+    @State private var defaultAdditionalDebt = "0.00"
     @State private var budgetDefaultsLoaded = false
     @State private var budgetSettingsIssue: String?
     @State private var automaticOverdraft = 0
@@ -1370,7 +1372,7 @@ struct RecurringBillsView: View {
         .sheet(isPresented: $showingBudgetSettings) {
             budgetSettings.hippoFinanceSheet(width: 620, height: 690)
         }
-        .sheet(item: $editingBudget) { PayPeriodBudgetEditor(budget: $0, billsCents: billTotal, owedCents: owedTotal, priorCarryoverCents: priorCarryoverCents, automaticOverdraft: automaticOverdraft).hippoFinanceSheet(width: 680, height: 720) }
+        .sheet(item: $editingBudget) { PayPeriodBudgetEditor(budget: $0, billsCents: billTotal, owedCents: owedTotal, priorCarryoverCents: priorCarryoverCents, automaticOverdraft: automaticOverdraft, configuration: configuration).hippoFinanceSheet(width: 680, height: 720) }
         .sheet(item: $editingInstallment) { PersonDebtPaymentEditor(draft: $0).hippoFinanceSheet(width: 520, height: 420) }
         .sheet(item: $editing) { RecurringBillEditor(bill: $0).hippoFinanceSheet(width: 580, height: 650) }
         .sheet(isPresented: $importing) { RecurringBillImporter().hippoFinanceSheet(width: 680, height: 720) }
@@ -1418,7 +1420,9 @@ struct RecurringBillsView: View {
                     Text("New paycheck estimates start with these rates. Leave an hourly rate blank to enter it per paycheck.").font(.callout).foregroundStyle(.secondary)
                 }.disabled(!budgetDefaultsLoaded)
                 Section("Budget Defaults") {
-                    HippoField("Investment per new period ($)", text: $defaultInvestment)
+                    HippoField("Default investment per pay period ($)", text: $defaultInvestment)
+                    HippoField("Default savings per pay period ($)", text: $defaultSavings)
+                    HippoField("Default additional debt payment per pay period ($)", text: $defaultAdditionalDebt)
                     DatePicker("Budget window starts", selection: Binding(
                         get: { budgetDefaults.budgetStart },
                         set: { budgetDefaults.budgetStartDay = MoneyEntry.dayString($0) }
@@ -1439,6 +1443,8 @@ struct RecurringBillsView: View {
                 do {
                     budgetDefaults = try cloud.householdConfiguration()
                     defaultInvestment = String(format: "%.2f", Double(budgetDefaults.defaultInvestmentCents) / 100)
+                    defaultSavings = String(format: "%.2f", Double(budgetDefaults.defaultSavingsCents ?? 0) / 100)
+                    defaultAdditionalDebt = String(format: "%.2f", Double(budgetDefaults.defaultAdditionalDebtCents ?? 0) / 100)
                     budgetDefaultsLoaded = true
                 } catch { budgetSettingsIssue = error.localizedDescription }
             }
@@ -1454,9 +1460,12 @@ struct RecurringBillsView: View {
     }
 
     private var preparedBudgetDefaults: HouseholdConfiguration? {
-        guard budgetDefaultsLoaded, let cents = MoneyEntry.amount(defaultInvestment), cents >= 0 else { return nil }
+        guard budgetDefaultsLoaded, let investment = MoneyEntry.amount(defaultInvestment),
+              let savings = MoneyEntry.amount(defaultSavings), let additionalDebt = MoneyEntry.amount(defaultAdditionalDebt) else { return nil }
         var prepared = budgetDefaults
-        prepared.defaultInvestmentCents = cents
+        prepared.defaultInvestmentCents = investment
+        prepared.defaultSavingsCents = savings
+        prepared.defaultAdditionalDebtCents = additionalDebt
         return prepared.isValid ? prepared : nil
     }
 
@@ -1469,6 +1478,8 @@ struct RecurringBillsView: View {
             latest.ownerTakeHomePercent = prepared.ownerTakeHomePercent
             latest.partnerTakeHomePercent = prepared.partnerTakeHomePercent
             latest.defaultInvestmentCents = prepared.defaultInvestmentCents
+            latest.defaultSavingsCents = prepared.defaultSavingsCents
+            latest.defaultAdditionalDebtCents = prepared.defaultAdditionalDebtCents
             latest.budgetStartDay = prepared.budgetStartDay
             latest.budgetEndDay = prepared.budgetEndDay
             try cloud.saveHouseholdConfiguration(latest)
@@ -1846,6 +1857,7 @@ private struct PayPeriodBudgetEditor: View {
     let owedCents: Int
     let priorCarryoverCents: Int
     let automaticOverdraft: Int
+    let configuration: HouseholdConfiguration
     @State private var automatic = true
     @State private var extraSpending = "0.00"
     @State private var debt = "0.00"
@@ -1855,14 +1867,17 @@ private struct PayPeriodBudgetEditor: View {
     @State private var overdraft = "0.00"
     @State private var issue: String?
     private var preview: PayPeriodBudget? {
-        guard let debt = MoneyEntry.amount(debt), let investments = MoneyEntry.amount(investments),
-              let savings = MoneyEntry.amount(savings), let carryover = MoneyEntry.amount(carryover),
+        let resolved = budget.applyingAllocationDefaults(configuration)
+        let debtCents = budget.usesDefaultAdditionalDebt == true ? resolved.additionalDebtCents : MoneyEntry.amount(debt)
+        let investmentCents = budget.usesDefaultInvestment == true ? resolved.investmentCents : MoneyEntry.amount(investments)
+        let savingsCents = budget.usesDefaultSavings == true ? resolved.savingsCents : MoneyEntry.amount(savings)
+        guard let debtCents, let investmentCents, let savingsCents, let carryover = MoneyEntry.amount(carryover),
               let overdraft = MoneyEntry.amount(overdraft), overdraft >= 0,
               let extra = MoneyEntry.amount(extraSpending), extra >= 0,
               budget.paychecks.allSatisfy(\.isValid) else { return nil }
         var copy = budget
-        copy.additionalDebtCents = debt; copy.investmentCents = investments
-        copy.savingsCents = savings; copy.carryoverCents = carryover; copy.overdraftCents = automatic ? automaticOverdraft : overdraft
+        copy.additionalDebtCents = debtCents; copy.investmentCents = investmentCents
+        copy.savingsCents = savingsCents; copy.carryoverCents = carryover; copy.overdraftCents = automatic ? automaticOverdraft : overdraft
         copy.extraSpendingCents = extra; copy.billsSnapshotCents = billsCents
         return copy
     }
@@ -1886,9 +1901,15 @@ private struct PayPeriodBudgetEditor: View {
                 Section("Budget Allocations ($)") {
                     LabeledContent("Bills (automatic)", value: MoneyEntry.money(billsCents))
                     LabeledContent("Payments to people", value: MoneyEntry.money(owedCents))
-                    HippoField("Additional to debt", text: $debt, prompt: "0.00")
-                    HippoField("Investments", text: $investments, prompt: "0.00")
-                    HippoField("Savings", text: $savings, prompt: "0.00")
+                    allocationField("Additional to debt", toggle: "Use default additional debt payment",
+                                    text: $debt, usesDefault: $budget.usesDefaultAdditionalDebt,
+                                    defaultCents: configuration.defaultAdditionalDebtCents ?? 0)
+                    allocationField("Investments", toggle: "Use default investment",
+                                    text: $investments, usesDefault: $budget.usesDefaultInvestment,
+                                    defaultCents: configuration.defaultInvestmentCents)
+                    allocationField("Savings", toggle: "Use default savings",
+                                    text: $savings, usesDefault: $budget.usesDefaultSavings,
+                                    defaultCents: configuration.defaultSavingsCents ?? 0)
                     Toggle("Use automatic overdraft", isOn: $automatic)
                     LabeledContent("Automatic overdraft", value: MoneyEntry.money(automaticOverdraft))
                     if !automatic { HippoField("Overdraft from previous period", text: $overdraft, prompt: "0.00") }
@@ -1897,7 +1918,7 @@ private struct PayPeriodBudgetEditor: View {
                     HippoField("Extra for next paycheck", text: $carryover, prompt: "0.00")
                     Toggle("Include extra from previous paycheck in income", isOn: $budget.includePriorCarryover)
                     LabeledContent("Extra from previous paycheck", value: MoneyEntry.money(priorCarryoverCents))
-                    Text("Enter a positive overdraft to cover overspending from the previous period; it is added to this period’s bills. Extra for next paycheck sets money aside and can be included in the next period’s income. Set the investment default for new periods in Budget settings.").font(.callout).foregroundStyle(.secondary)
+                    Text("Enter a positive overdraft to cover overspending from the previous period; it is added to this period’s bills. Extra for next paycheck sets money aside and can be included in the next period’s income. Change the default allocations in Budget settings.").font(.callout).foregroundStyle(.secondary)
                     HippoTextArea(label: "Notes", text: $budget.notes)
                 }
                 Section("Budget Preview") {
@@ -1923,6 +1944,16 @@ private struct PayPeriodBudgetEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.disabled(preview == nil) }
             }
             .alert("Could not save budget", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) { Button("OK") { issue = nil } } message: { Text(issue ?? "") }
+        }
+    }
+    @ViewBuilder
+    private func allocationField(_ title: String, toggle: String, text: Binding<String>,
+                                 usesDefault: Binding<Bool?>, defaultCents: Int) -> some View {
+        Toggle(toggle, isOn: Binding(get: { usesDefault.wrappedValue == true }, set: { usesDefault.wrappedValue = $0 }))
+        if usesDefault.wrappedValue == true {
+            LabeledContent(title, value: MoneyEntry.money(defaultCents))
+        } else {
+            HippoField(title, text: text, prompt: "0.00")
         }
     }
     private func dollars(_ cents: Int) -> String { String(format: "%.2f", Double(cents) / 100) }

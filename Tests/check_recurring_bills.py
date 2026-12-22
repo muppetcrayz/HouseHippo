@@ -82,6 +82,20 @@ checks = r'''
         let legacy = try JSONDecoder().decode(PayPeriodBudget.self, from: legacyData)
         precondition(legacy.overdraftCents == nil && legacy.carryoverCents == 5000)
         precondition(legacy.extraSpendingCents == nil && legacy.deferredBillKeys == nil)
+        var allocationDefaults = HouseholdConfiguration()
+        allocationDefaults.defaultInvestmentCents = 6000
+        allocationDefaults.defaultSavingsCents = 4500
+        allocationDefaults.defaultAdditionalDebtCents = 1500
+        precondition(legacy.applyingAllocationDefaults(allocationDefaults) == legacy)
+        var automaticInvestment = PayPeriodBudget(startDay: "2026-12-11", investmentCents: 2500, usesDefaultInvestment: true)
+        automaticInvestment.deferredBillKeys = ["bill"]
+        let savedAutomatic = try JSONDecoder().decode(PayPeriodBudget.self, from: JSONEncoder().encode(automaticInvestment))
+        let refreshed = savedAutomatic.applyingAllocationDefaults(allocationDefaults)
+        precondition(refreshed.investmentCents == 6000 && refreshed.deferredBillKeys == ["bill"])
+        var manualInvestment = refreshed
+        manualInvestment.usesDefaultInvestment = false
+        manualInvestment.investmentCents = 0
+        precondition(manualInvestment.applyingAllocationDefaults(allocationDefaults).investmentCents == 0)
         var short = PayPeriodBudget(startDay: "2026-12-11", paychecks: [BudgetPaycheck(name: "Income", actualAmount: "100")], investmentCents: 0)
         precondition(short.freeSpendingCents(billsCents: 15000) == -5000)
         precondition(short.nextOverdraftCents(billsCents: 15000) == 5000)

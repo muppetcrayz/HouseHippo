@@ -234,6 +234,25 @@ checks = r'''
         let originalBudget = try db.payPeriodBudget(startDay: "2026-11-27")
         let savedNextBudget = try db.payPeriodBudget(startDay: "2026-12-11")
         precondition(originalBudget == periodBudget && savedNextBudget == nextBudget)
+        var automaticBudget = try db.newPayPeriodBudget(startDay: "2026-12-25")
+        automaticBudget.notes = "Saved with a manual debt allocation"
+        automaticBudget.usesDefaultAdditionalDebt = false
+        automaticBudget.additionalDebtCents = 1200
+        try db.savePayPeriodBudget(automaticBudget)
+        var newDefaults = try db.householdConfiguration()
+        newDefaults.defaultInvestmentCents = 8250
+        newDefaults.defaultSavingsCents = 4400
+        newDefaults.defaultAdditionalDebtCents = 2200
+        try db.saveHouseholdConfiguration(newDefaults)
+        let updatedBudgets = try db.savedPayPeriodBudgets()
+        let updatedAutomatic = try db.payPeriodBudget(startDay: automaticBudget.startDay)
+        let freshBudget = try db.newPayPeriodBudget(startDay: "2027-01-08")
+        precondition(updatedAutomatic?.investmentCents == 8250 && updatedAutomatic?.notes == automaticBudget.notes)
+        precondition(updatedAutomatic?.savingsCents == 4400 && updatedAutomatic?.additionalDebtCents == 1200)
+        precondition(updatedBudgets.first { $0.startDay == automaticBudget.startDay } == updatedAutomatic)
+        precondition(updatedBudgets.first { $0.startDay == nextBudget.startDay } == nextBudget)
+        precondition(freshBudget.investmentCents == 8250 && freshBudget.usesDefaultInvestment == true)
+        precondition(freshBudget.savingsCents == 4400 && freshBudget.additionalDebtCents == 2200)
         var tuition = PaymentDue(title: "Tuition", cents: 12345, day: "2026-12-01")
         tuition.notes = "One-off payment"
         try db.savePaymentDue(tuition)

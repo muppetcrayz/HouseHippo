@@ -1239,6 +1239,11 @@ struct RecurringBillsView: View {
     @State private var scheduleChanges: [PayScheduleChange] = []
     @State private var newPeriodDays = 7
     @State private var scheduleStart = Date()
+    @State private var showingBudgetSettings = false
+    @State private var budgetDefaults = HouseholdConfiguration()
+    @State private var defaultInvestment = "0.00"
+    @State private var budgetDefaultsLoaded = false
+    @State private var budgetSettingsIssue: String?
     @State private var automaticOverdraft = 0
     @State private var editing: RecurringBill?
     @State private var priorCarryoverCents = 0
@@ -1289,23 +1294,10 @@ struct RecurringBillsView: View {
 
     var body: some View {
         HippoCanvas {
-            HippoPageHeader(title: "Budget", summary: Text("Recurring bills & pay periods · recurring bills assumed paid")) { EmptyView() }
+            HippoPageHeader(title: "Budget", summary: Text("Recurring bills & pay periods · recurring bills assumed paid")) {
+                Button("Budget settings", systemImage: "gearshape") { showingBudgetSettings = true }
+            }
             VStack(alignment: .leading, spacing: 12) {
-                DatePicker("Pay-period anchor date", selection: Binding(get: { anchor }, set: { value in
-                    do { try cloud.savePaydayAnchor(MoneyEntry.dayString(value)); anchor = value; offset = 0 } catch { issue = error.localizedDescription }
-                }), displayedComponents: .date)
-                Stepper("New pay period: every \(newPeriodDays) days", value: $newPeriodDays, in: 1...366)
-                DatePicker("New schedule starts", selection: $scheduleStart, displayedComponents: .date)
-                Button("Save schedule change") {
-                    do {
-                        try cloud.savePayScheduleChange(PayScheduleChange(startDay: MoneyEntry.dayString(scheduleStart), days: newPeriodDays))
-                        reload()
-                    } catch { issue = error.localizedDescription }
-                }
-                Text("The existing schedule continues until this date. Use 7 for weekly or 14 for every two weeks. A change between paydays ends the preceding period on that date.").font(.callout).foregroundStyle(.secondary)
-                ForEach(scheduleChanges, id: \.startDay) { change in
-                    Text("Every \(change.days) days starting \(change.startDay)").font(.caption)
-                }
                 HStack {
                     Button("Previous") { offset -= 1 }
                     Spacer()
@@ -1357,7 +1349,7 @@ struct RecurringBillsView: View {
             budgetSummary
             personDebtSection
             Text("Active Recurring Bills").font(.title2.bold())
-            Text("Budget window: " + configuration.budgetStart.formatted(date: .abbreviated, time: .omitted) + " – " + calendar.date(byAdding: .day, value: -1, to: configuration.budgetEnd)!.formatted(date: .abbreviated, time: .omitted) + ". Change this in Household Settings.").font(.callout).foregroundStyle(.secondary)
+            Text("Budget window: " + configuration.budgetStart.formatted(date: .abbreviated, time: .omitted) + " – " + calendar.date(byAdding: .day, value: -1, to: configuration.budgetEnd)!.formatted(date: .abbreviated, time: .omitted) + ". Change this in Budget settings.").font(.callout).foregroundStyle(.secondary)
             if bills.isEmpty { Text("Add bills or import your Google Calendar .ics export.").foregroundStyle(.secondary) }
             ForEach(bills) { bill in
                 Button { editing = bill } label: {
@@ -1375,12 +1367,116 @@ struct RecurringBillsView: View {
         .task { reload() }
         .onChange(of: cloud.revision) { _, _ in reload() }
         .onChange(of: start) { _, _ in updateOccurrences(); loadBudget() }
+        .sheet(isPresented: $showingBudgetSettings) {
+            budgetSettings.hippoFinanceSheet(width: 620, height: 690)
+        }
         .sheet(item: $editingBudget) { PayPeriodBudgetEditor(budget: $0, billsCents: billTotal, owedCents: owedTotal, priorCarryoverCents: priorCarryoverCents, automaticOverdraft: automaticOverdraft).hippoFinanceSheet(width: 680, height: 720) }
         .sheet(item: $editingInstallment) { PersonDebtPaymentEditor(draft: $0).hippoFinanceSheet(width: 520, height: 420) }
         .sheet(item: $editing) { RecurringBillEditor(bill: $0).hippoFinanceSheet(width: 580, height: 650) }
         .sheet(isPresented: $importing) { RecurringBillImporter().hippoFinanceSheet(width: 680, height: 720) }
         .alert("Recurring bills", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) { Button("OK") { issue = nil } } message: { Text(issue ?? "") }
     }
+    private var budgetSettings: some View {
+        NavigationStack {
+            Form {
+                Section("Pay Periods") {
+                    DatePicker("Pay-period anchor date", selection: Binding(get: { anchor }, set: { value in
+                        do {
+                            try cloud.savePaydayAnchor(MoneyEntry.dayString(value))
+                            anchor = value
+                            offset = 0
+                            reload()
+                        } catch { budgetSettingsIssue = error.localizedDescription }
+                    }), displayedComponents: .date)
+                }
+                Section {
+                    Stepper("New pay period: every \(newPeriodDays) days", value: $newPeriodDays, in: 1...366)
+                    DatePicker("New schedule starts", selection: $scheduleStart, displayedComponents: .date)
+                    Button("Save schedule change") {
+                        do {
+                            try cloud.savePayScheduleChange(PayScheduleChange(startDay: MoneyEntry.dayString(scheduleStart), days: newPeriodDays))
+                            reload()
+                        } catch { budgetSettingsIssue = error.localizedDescription }
+                    }
+                } header: {
+                    Text("Change Schedule")
+                } footer: {
+                    Text("The existing schedule continues until this date. Use 7 for weekly or 14 for every two weeks. A change between paydays ends the preceding period on that date.")
+                }
+                if !scheduleChanges.isEmpty {
+                    Section("Saved Schedule Changes") {
+                        ForEach(scheduleChanges, id: \.startDay) { change in
+                            Text("Every \(change.days) days starting \(change.startDay)")
+                        }
+                    }
+                }
+                Section("Default Paycheck Estimates") {
+                    HippoField(budgetDefaults.ownerName + " · hourly rate ($)", text: $budgetDefaults.ownerHourlyRate, prompt: "Optional")
+                    HippoField(budgetDefaults.ownerName + " · take-home %", text: $budgetDefaults.ownerTakeHomePercent)
+                    HippoField(budgetDefaults.partnerName + " · hourly rate ($)", text: $budgetDefaults.partnerHourlyRate, prompt: "Optional")
+                    HippoField(budgetDefaults.partnerName + " · take-home %", text: $budgetDefaults.partnerTakeHomePercent)
+                    Text("New paycheck estimates start with these rates. Leave an hourly rate blank to enter it per paycheck.").font(.callout).foregroundStyle(.secondary)
+                }.disabled(!budgetDefaultsLoaded)
+                Section("Budget Defaults") {
+                    HippoField("Investment per new period ($)", text: $defaultInvestment)
+                    DatePicker("Budget window starts", selection: Binding(
+                        get: { budgetDefaults.budgetStart },
+                        set: { budgetDefaults.budgetStartDay = MoneyEntry.dayString($0) }
+                    ), displayedComponents: .date)
+                    DatePicker("Budget window ends", selection: Binding(
+                        get: { calendar.date(byAdding: .day, value: -1, to: budgetDefaults.budgetEnd)! },
+                        set: { budgetDefaults.budgetEndDay = MoneyEntry.dayString(calendar.date(byAdding: .day, value: 1, to: $0)!) }
+                    ), displayedComponents: .date)
+                    Text("The budget window controls which recurring series appear and are imported.").font(.callout).foregroundStyle(.secondary)
+                    Button("Save budget defaults", action: saveBudgetDefaults)
+                        .disabled(preparedBudgetDefaults == nil)
+                }.disabled(!budgetDefaultsLoaded)
+            }
+            .hippoForm()
+            .navigationTitle("Budget Settings")
+            .task {
+                budgetDefaultsLoaded = false
+                do {
+                    budgetDefaults = try cloud.householdConfiguration()
+                    defaultInvestment = String(format: "%.2f", Double(budgetDefaults.defaultInvestmentCents) / 100)
+                    budgetDefaultsLoaded = true
+                } catch { budgetSettingsIssue = error.localizedDescription }
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showingBudgetSettings = false }
+                }
+            }
+            .alert("Budget Settings", isPresented: Binding(get: { budgetSettingsIssue != nil }, set: { if !$0 { budgetSettingsIssue = nil } })) {
+                Button("OK") { budgetSettingsIssue = nil }
+            } message: { Text(budgetSettingsIssue ?? "") }
+        }
+    }
+
+    private var preparedBudgetDefaults: HouseholdConfiguration? {
+        guard budgetDefaultsLoaded, let cents = MoneyEntry.amount(defaultInvestment), cents >= 0 else { return nil }
+        var prepared = budgetDefaults
+        prepared.defaultInvestmentCents = cents
+        return prepared.isValid ? prepared : nil
+    }
+
+    private func saveBudgetDefaults() {
+        guard let prepared = preparedBudgetDefaults else { return }
+        do {
+            var latest = try cloud.householdConfiguration()
+            latest.ownerHourlyRate = prepared.ownerHourlyRate
+            latest.partnerHourlyRate = prepared.partnerHourlyRate
+            latest.ownerTakeHomePercent = prepared.ownerTakeHomePercent
+            latest.partnerTakeHomePercent = prepared.partnerTakeHomePercent
+            latest.defaultInvestmentCents = prepared.defaultInvestmentCents
+            latest.budgetStartDay = prepared.budgetStartDay
+            latest.budgetEndDay = prepared.budgetEndDay
+            try cloud.saveHouseholdConfiguration(latest)
+            reload()
+            showingBudgetSettings = false
+        } catch { budgetSettingsIssue = error.localizedDescription }
+    }
+
     private var owedPeople: [String] {
         let balances = Dictionary(grouping: ledgerEntries, by: \.person).mapValues(MoneyEntry.balance)
         let pending = owedPayments.filter(\.isPlannedPayment).map(\.person)
@@ -1801,7 +1897,7 @@ private struct PayPeriodBudgetEditor: View {
                     HippoField("Extra for next paycheck", text: $carryover, prompt: "0.00")
                     Toggle("Include extra from previous paycheck in income", isOn: $budget.includePriorCarryover)
                     LabeledContent("Extra from previous paycheck", value: MoneyEntry.money(priorCarryoverCents))
-                    Text("Enter a positive overdraft to cover overspending from the previous period; it is added to this period’s bills. Extra for next paycheck sets money aside and can be included in the next period’s income. The investment default for new periods can be changed in Household Settings.").font(.callout).foregroundStyle(.secondary)
+                    Text("Enter a positive overdraft to cover overspending from the previous period; it is added to this period’s bills. Extra for next paycheck sets money aside and can be included in the next period’s income. Set the investment default for new periods in Budget settings.").font(.callout).foregroundStyle(.secondary)
                     HippoTextArea(label: "Notes", text: $budget.notes)
                 }
                 Section("Budget Preview") {
@@ -1810,7 +1906,7 @@ private struct PayPeriodBudgetEditor: View {
                         LabeledContent("Income", value: preview.totalIncomeCents(priorCarryoverCents: priorCarryoverCents).map { MoneyEntry.money($0) } ?? "Add income")
                         LabeledContent("Free spending", value: preview.freeSpendingCents(billsCents: billsCents + owedCents, priorCarryoverCents: priorCarryoverCents).map { MoneyEntry.money($0) } ?? "Add income")
                     } else { Text("Complete each income entry and use valid dollar amounts for all allocations.").foregroundStyle(.secondary) }
-                    Text("Estimated income uses the take-home percentages in Household Settings, not a payroll tax calculation. Replace estimates with actual amounts when available. Totals sum unrounded estimates before rounding to cents.").font(.callout).foregroundStyle(.secondary)
+                    Text("Estimated income uses the take-home percentage on each paycheck. Set the starting percentages for new estimates in Budget settings. Replace estimates with actual amounts when available. Totals sum unrounded estimates before rounding to cents.").font(.callout).foregroundStyle(.secondary)
                 }
             }.hippoForm()
             .navigationTitle("Pay-Period Budget")

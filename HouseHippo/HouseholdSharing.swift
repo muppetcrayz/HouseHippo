@@ -163,17 +163,15 @@ struct HouseholdBackupDocument: FileDocument {
 struct HouseholdSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var settings = HouseholdConfiguration()
-    @State private var investment = "0.00"
     @State private var issue: String?
     @State private var loaded = false
     private let calendar = Calendar(identifier: .gregorian)
     private var prepared: HouseholdConfiguration? {
-        guard loaded, let cents = MoneyEntry.amount(investment), cents >= 0 else { return nil }
+        guard loaded else { return nil }
         var result = settings
         result.ownerName = result.ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
         result.partnerName = result.partnerName.trimmingCharacters(in: .whitespacesAndNewlines)
         result.workList = result.workList.trimmingCharacters(in: .whitespacesAndNewlines)
-        result.defaultInvestmentCents = cents
         return result.isValid ? result : nil
     }
     var body: some View {
@@ -183,21 +181,6 @@ struct HouseholdSettingsView: View {
                     HippoField("Household owner’s name", text: $settings.ownerName)
                     HippoField("Partner / second member’s name", text: $settings.partnerName)
                     Text("Names are labels. Renaming someone keeps their existing tasks, notifications, calendars and history assigned to them. This version supports two members plus Shared.").font(.caption).foregroundStyle(.secondary)
-                }
-                Section("Default Paycheck Estimates") {
-                    HippoField(settings.ownerName + " · hourly rate ($)", text: $settings.ownerHourlyRate, prompt: "Optional")
-                    HippoField(settings.ownerName + " · take-home %", text: $settings.ownerTakeHomePercent)
-                    HippoField(settings.partnerName + " · hourly rate ($)", text: $settings.partnerHourlyRate, prompt: "Optional")
-                    HippoField(settings.partnerName + " · take-home %", text: $settings.partnerTakeHomePercent)
-                    Text("Used when adding new paycheck estimates. Existing paycheck entries keep their saved rates. Leave rates blank to enter them individually. Configure pay-period frequency and payday in Budget.").font(.caption).foregroundStyle(.secondary)
-                }
-                Section("Budget Defaults") {
-                    HippoField("Investment per new period ($)", text: $investment)
-                    DatePicker("Budget window starts", selection: Binding(get: { settings.budgetStart }, set: { settings.budgetStartDay = MoneyEntry.dayString($0) }), displayedComponents: .date)
-                    DatePicker("Budget window ends", selection: Binding(get: {
-                        calendar.date(byAdding: .day, value: -1, to: settings.budgetEnd)!
-                    }, set: { settings.budgetEndDay = MoneyEntry.dayString(calendar.date(byAdding: .day, value: 1, to: $0)!) }), displayedComponents: .date)
-                    Text("The budget window controls which recurring series appear and are imported. Existing bills and saved budgets are kept when you change it.").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Task Compatibility") {
                     Toggle("Treat midnight tasks as all day", isOn: $settings.midnightTasksAreAllDay)
@@ -218,14 +201,13 @@ struct HouseholdSettingsView: View {
                     Text("Leave at least one working day.").font(.caption).foregroundStyle(.secondary)
                 }
                 Section {
-                    Text("These settings are shared with your household and included in backups. The person using each device and calendar selections remain device-specific. Amounts are currently in US dollars.").font(.caption).foregroundStyle(.secondary)
+                    Text("These settings are shared with your household and included in backups. The person using each device and calendar selections remain device-specific. Paycheck estimates and budget defaults are under Budget → Budget settings.").font(.caption).foregroundStyle(.secondary)
                 }
             }.hippoForm()
             .navigationTitle("Household Settings")
             .task {
                 do {
                     settings = try CloudStore.shared.householdConfiguration()
-                    investment = String(format: "%.2f", Double(settings.defaultInvestmentCents) / 100)
                     loaded = true
                 } catch { issue = error.localizedDescription }
             }
@@ -234,8 +216,18 @@ struct HouseholdSettingsView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         guard let prepared else { return }
-                        do { try CloudStore.shared.saveHouseholdConfiguration(prepared); dismiss() }
-                        catch { issue = error.localizedDescription }
+                        do {
+                            let cloud = CloudStore.shared
+                            var latest = try cloud.householdConfiguration()
+                            latest.ownerName = prepared.ownerName
+                            latest.partnerName = prepared.partnerName
+                            latest.midnightTasksAreAllDay = prepared.midnightTasksAreAllDay
+                            latest.applyLegacyListRules = prepared.applyLegacyListRules
+                            latest.workList = prepared.workList
+                            latest.nonWorkingWeekdays = prepared.nonWorkingWeekdays
+                            try cloud.saveHouseholdConfiguration(latest)
+                            dismiss()
+                        } catch { issue = error.localizedDescription }
                     }.disabled(prepared == nil)
                 }
             }

@@ -1484,15 +1484,15 @@ struct HouseHippoHome: View {
                         HippoSidebarLabel("Dashboard", systemImage: "house").tag(2)
                         HippoSidebarLabel("Tasks", systemImage: "checklist").tag(1)
                         Section("Life Management") {
-                            HippoSidebarLabel("Waiting For", systemImage: "clock").tag(6)
-                            HippoSidebarLabel("Checklists", systemImage: "list.bullet.clipboard").tag(13)
-                            HippoSidebarLabel("Inbox", systemImage: "tray").tag(14)
-                            HippoSidebarLabel("Weekly Review", systemImage: "calendar.badge.checkmark").tag(15)
                             HippoSidebarLabel("Borrowing & Lending", systemImage: "arrow.left.arrow.right").tag(7)
-                            HippoSidebarLabel("Last Time", systemImage: "calendar.badge.clock").tag(8)
-                            HippoSidebarLabel("Inventory", systemImage: "archivebox").tag(9)
-                            HippoSidebarLabel("Finances", systemImage: "creditcard").tag(10)
                             HippoSidebarLabel("Budget", systemImage: "chart.pie").tag(12)
+                            HippoSidebarLabel("Checklists", systemImage: "list.bullet.clipboard").tag(13)
+                            HippoSidebarLabel("Finances", systemImage: "creditcard").tag(10)
+                            HippoSidebarLabel("Inbox", systemImage: "tray").tag(14)
+                            HippoSidebarLabel("Inventory", systemImage: "archivebox").tag(9)
+                            HippoSidebarLabel("Last Time", systemImage: "calendar.badge.clock").tag(8)
+                            HippoSidebarLabel("Waiting For", systemImage: "clock").tag(6)
+                            HippoSidebarLabel("Weekly Review", systemImage: "calendar.badge.checkmark").tag(15)
                         }
                         HippoSidebarLabel("Notes", systemImage: "note.text").tag(11)
                         HippoSidebarLabel("Meals", systemImage: "fork.knife").tag(5)
@@ -1543,25 +1543,24 @@ struct HouseHippoHome: View {
 }
 
 #if os(iOS)
-/// The iPhone and iPad More tab: the same plain list the system More page showed, in the same order,
-/// drawn by HouseHippo so its background follows the theme. Classic looks as it did before.
+/// The themed More tab for iPhone and iPad.
 struct HippoMorePage: View {
     var body: some View {
         List {
             // Group applies the clear row background to every row, letting the theme canvas show through.
             Group {
                 NavigationLink { HouseholdSearchView() } label: { Label("Search", systemImage: "magnifyingglass") }
-                NavigationLink { HomeControlView() } label: { Label("HomeKit", systemImage: "homekit") }
-                NavigationLink { WaitingForView() } label: { Label("Waiting For", systemImage: "clock") }
-                NavigationLink { ChecklistsView() } label: { Label("Checklists", systemImage: "list.bullet.clipboard") }
-                NavigationLink { InboxView() } label: { Label("Inbox", systemImage: "tray") }
-                NavigationLink { HouseholdReviewView() } label: { Label("Weekly Review", systemImage: "calendar.badge.checkmark") }
                 NavigationLink { BorrowingLendingView() } label: { Label("Borrowing & Lending", systemImage: "arrow.left.arrow.right") }
-                NavigationLink { LastTimeView() } label: { Label("Last Time", systemImage: "calendar.badge.clock") }
-                NavigationLink { InventoryHome() } label: { Label("Inventory", systemImage: "archivebox") }
-                NavigationLink { FinancesView() } label: { Label("Finances", systemImage: "creditcard") }
                 NavigationLink { RecurringBillsView() } label: { Label("Budget", systemImage: "chart.pie") }
+                NavigationLink { ChecklistsView() } label: { Label("Checklists", systemImage: "list.bullet.clipboard") }
+                NavigationLink { FinancesView() } label: { Label("Finances", systemImage: "creditcard") }
+                NavigationLink { HomeControlView() } label: { Label("HomeKit", systemImage: "homekit") }
+                NavigationLink { InboxView() } label: { Label("Inbox", systemImage: "tray") }
+                NavigationLink { InventoryHome() } label: { Label("Inventory", systemImage: "archivebox") }
+                NavigationLink { LastTimeView() } label: { Label("Last Time", systemImage: "calendar.badge.clock") }
                 NavigationLink { NotesHome() } label: { Label("Notes", systemImage: "note.text") }
+                NavigationLink { WaitingForView() } label: { Label("Waiting For", systemImage: "clock") }
+                NavigationLink { HouseholdReviewView() } label: { Label("Weekly Review", systemImage: "calendar.badge.checkmark") }
                 NavigationLink { AppSettingsContent() } label: { Label("Settings", systemImage: "gearshape") }
                 NavigationLink { HippoAppearanceSettings() } label: { Label("Appearance", systemImage: "paintpalette") }
             }

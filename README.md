@@ -81,7 +81,7 @@ Use **Record payment** on a person’s money card for a partial or full payment.
 
 ### Recurring bills and pay periods
 
-In the dedicated **Budget** tab (Mac sidebar or iPhone/iPad tab bar), keep repeating bills separate from the one-off payment checklist. Recurring bills are assumed paid by default. In Budget, open any pay period and choose **Mark paid** on a bill you paid early. A recurring bill stays allocated to its scheduled pay period and displays **Paid** beside that occurrence. **Undo paid** clears the recorded status. Add or edit a fixed amount, first occurrence, and monthly or yearly interval. Fixed dates skip months without that day, matching calendar recurrence behavior.
+In the dedicated **Budget** tab (Mac sidebar or iPhone/iPad tab bar), keep repeating bills separate from the one-off payment checklist. Recurring bills are assumed paid by default. In Budget, open the pay period that covers a one-off or delayed recurring bill and choose **Mark paid**, even before the period starts. The bill remains in that period’s budget and stops carrying forward. **Undo paid** reopens the bill. Add or edit a fixed amount, first occurrence, and monthly or yearly interval. Fixed dates skip months without that day, matching calendar recurrence behavior.
 
 The payday anchor starts at **Friday, November 27, 2026**, repeating every 14 days. Choose another Friday to change it for the household. Each period includes payday Friday through the Thursday before the next payday. Previous/Next browse periods. The budget shows recurring occurrences, unpaid one-off bills due within the period, and their combined total; it does not include earlier overdue one-off bills or paid one-off bills.
 

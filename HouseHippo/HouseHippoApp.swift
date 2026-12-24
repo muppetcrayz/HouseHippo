@@ -619,6 +619,7 @@ struct PaymentDue: Identifiable, Codable, Equatable {
     var notes = ""
     var paidAt: Date?
     var explicitlyPaid: Bool?
+    var paidBudgetStartDay: String?
     var deletedAt: Date?
     var date: Date { MoneyEntry(person: "", title: "", day: day, cents: 0).date }
     func isBudgeted(before end: Date) -> Bool {
@@ -627,6 +628,33 @@ struct PaymentDue: Identifiable, Codable, Equatable {
     func isCarriedRecurringBill(inPeriodStarting start: Date) -> Bool {
         recurringBillID != nil && deletedAt == nil && paidAt == nil && date < start
     }
+    func isInBudget(from start: Date, to end: Date) -> Bool {
+        guard deletedAt == nil else { return false }
+        if paidAt != nil {
+            return paidBudgetStartDay == MoneyEntry.dayString(start)
+        }
+        return recurringBillID == nil ? isBudgeted(before: end) : isCarriedRecurringBill(inPeriodStarting: start)
+    }
+
+    /// Recover the allocation for payments recorded before Budget stored the selected period.
+    func restoringPaidAllocation(schedule: PaySchedule, deferredPeriods: Set<String>) -> PaymentDue {
+        guard let paidAt, paidBudgetStartDay == nil else { return self }
+        let duePeriod = schedule.start(containing: date)
+        let paidPeriod = schedule.start(containing: paidAt)
+        if recurringBillID != nil {
+            guard deferredPeriods.contains(MoneyEntry.dayString(duePeriod)) else { return self }
+        } else {
+            guard paidPeriod < duePeriod || !deferredPeriods.isEmpty else { return self }
+        }
+        var period = max(paidPeriod, recurringBillID == nil ? duePeriod : schedule.end(after: duePeriod))
+        while deferredPeriods.contains(MoneyEntry.dayString(period)) {
+            period = schedule.end(after: period)
+        }
+        var restored = self
+        restored.paidBudgetStartDay = MoneyEntry.dayString(period)
+        return restored
+    }
+
     enum DueGroup: String, CaseIterable {
         case overdue = "Overdue", today = "Due today", soon = "Next 7 days", later = "Later", paid = "Paid"
     }
@@ -893,7 +921,7 @@ struct PayPeriodBudget: Identifiable, Codable, Equatable {
             total + bill.occurrences(from: start, to: end).filter { !excluded.contains(Self.billKey(bill, on: $0)) }.count * bill.cents
         }
         return recurring + payments.filter {
-            ($0.recurringBillID == nil ? $0.isBudgeted(before: end) : $0.isCarriedRecurringBill(inPeriodStarting: start)) && !excluded.contains(Self.paymentKey($0))
+            $0.isInBudget(from: start, to: end) && !excluded.contains(Self.paymentKey($0))
         }.reduce(0) { $0 + $1.cents }
     }
     static func priorAmounts(before start: Date, schedule: PaySchedule, saved: [PayPeriodBudget], bills: [RecurringBill], payments: [PaymentDue], owedPayments: [MoneyEntry] = []) -> (carryover: Int, overdraft: Int) {

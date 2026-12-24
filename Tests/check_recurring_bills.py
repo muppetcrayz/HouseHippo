@@ -134,6 +134,23 @@ checks = r'''
         var deferredAgain = second
         deferredAgain.deferredBillKeys = [PayPeriodBudget.paymentKey(latePayment)]
         precondition(deferredAgain.billTotal(from: nextStart, to: date("2027-01-01"), bills: [lateBill], payments: [latePayment]) == 0)
+        var paidEarly = latePayment
+        paidEarly.paidAt = date("2026-12-24")
+        paidEarly.paidBudgetStartDay = second.startDay
+        precondition(first.billTotal(from: firstStart, to: nextStart, bills: [lateBill], payments: [paidEarly]) == 0)
+        precondition(second.billTotal(from: nextStart, to: date("2027-01-01"), bills: [lateBill], payments: [paidEarly]) == 15000)
+        let following = PayPeriodBudget(startDay: "2027-01-01")
+        precondition(following.billTotal(from: date("2027-01-01"), to: date("2027-01-08"), bills: [lateBill], payments: [paidEarly]) == 0)
+        var build56Payment = paidEarly
+        build56Payment.paidBudgetStartDay = nil
+        build56Payment.explicitlyPaid = true
+        precondition(build56Payment.restoringPaidAllocation(schedule: schedule, deferredPeriods: []).paidBudgetStartDay == nil)
+        precondition(build56Payment.restoringPaidAllocation(schedule: schedule, deferredPeriods: [first.startDay]).paidBudgetStartDay == second.startDay)
+        precondition(build56Payment.restoringPaidAllocation(schedule: schedule, deferredPeriods: [first.startDay, second.startDay]).paidBudgetStartDay == following.startDay)
+        var earlyOneOff = PaymentDue(title: "One-off", cents: 3000, day: "2026-12-27")
+        earlyOneOff.paidAt = paidEarly.paidAt
+        earlyOneOff = earlyOneOff.restoringPaidAllocation(schedule: schedule, deferredPeriods: [])
+        precondition(second.billTotal(from: nextStart, to: date("2027-01-01"), bills: [], payments: [earlyOneOff]) == 3000)
         first.deferredBillKeys = nil; first.extraSpendingCents = 7500
         var amounts = PayPeriodBudget.priorAmounts(before: nextStart, schedule: schedule, saved: [first], bills: [lateBill], payments: [])
         precondition(amounts.overdraft == 12500)

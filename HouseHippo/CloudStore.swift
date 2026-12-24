@@ -635,13 +635,14 @@ import CryptoKit
     }
 
     /// Track one occurrence independently of the recurring schedule.
-    func setRecurringBillUnpaid(_ bill: RecurringBill, on date: Date, unpaid: Bool, explicitlyPaid: Bool = false) throws {
+    func setRecurringBillUnpaid(_ bill: RecurringBill, on date: Date, unpaid: Bool) throws {
         let day = MoneyEntry.dayString(date)
         let existing = try paymentsDue().first { $0.recurringBillID == bill.id && $0.day == day }
-        guard existing != nil || unpaid || explicitlyPaid else { return }
+        guard existing != nil || unpaid else { return }
         var payment = existing ?? PaymentDue(recurringBillID: bill.id, title: bill.title, cents: bill.cents, day: day, notes: bill.notes)
         payment.paidAt = unpaid ? nil : Date()
-        payment.explicitlyPaid = explicitlyPaid ? true : nil
+        payment.explicitlyPaid = nil
+        payment.paidBudgetStartDay = nil
         try savePaymentDue(payment)
     }
 

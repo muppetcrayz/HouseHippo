@@ -1169,6 +1169,7 @@ struct FinancesView: View {
     }
     private func setPaid(_ payment: PaymentDue, paid: Bool) {
         var changed = payment; changed.paidAt = paid ? Date() : nil
+        if !paid { changed.paidBudgetStartDay = nil }
         do { try cloud.savePaymentDue(changed); reload() } catch { issue = error.localizedDescription }
     }
     private func reload() {
@@ -1193,7 +1194,10 @@ private struct PaymentDueEditor: View {
                     HippoField("Amount ($)", text: $amount, prompt: "e.g. 75.00")
                     DatePicker("Due date", selection: Binding(get: { payment.date }, set: { payment.day = MoneyEntry.dayString($0) }), displayedComponents: .date)
                     HippoTextArea(label: "Notes", text: $payment.notes)
-                    Toggle("Paid", isOn: Binding(get: { payment.paidAt != nil }, set: { payment.paidAt = $0 ? Date() : nil }))
+                    Toggle("Paid", isOn: Binding(get: { payment.paidAt != nil }, set: { paid in
+                        payment.paidAt = paid ? Date() : nil
+                        if !paid { payment.paidBudgetStartDay = nil }
+                    }))
                     if payment.paidAt != nil {
                         DatePicker("Paid on", selection: Binding(get: { payment.paidAt ?? Date() }, set: { payment.paidAt = $0 }), displayedComponents: .date)
                     }
@@ -1287,21 +1291,14 @@ struct RecurringBillsView: View {
     private func updateOccurrences() {
         occurrences = bills.flatMap { bill in bill.occurrences(from: start, to: end).map { (bill: bill, date: $0) } }.sorted { $0.date < $1.date }
     }
-    private var periodOneOff: [PaymentDue] { oneOff.filter { $0.recurringBillID == nil && $0.isBudgeted(before: end) } }
-    private var carriedRecurring: [PaymentDue] { oneOff.filter { $0.isCarriedRecurringBill(inPeriodStarting: start) } }
-    private var recordedRecurringPayments: Set<String> {
-        Set(oneOff.compactMap { payment in
-            guard let billID = payment.recurringBillID, payment.explicitlyPaid == true, payment.paidAt != nil else { return nil }
-            return billID.uuidString + ":" + payment.day
-        })
-    }
+    private var periodOneOff: [PaymentDue] { oneOff.filter { $0.recurringBillID == nil && $0.isInBudget(from: start, to: end) } }
+    private var carriedRecurring: [PaymentDue] { oneOff.filter { $0.recurringBillID != nil && $0.isInBudget(from: start, to: end) } }
     private var billTotal: Int { totalBills(from: start, to: end, budget: budget ?? PayPeriodBudget(startDay: MoneyEntry.dayString(start))) }
 
     private var owedTotal: Int { MoneyEntry.budgetedPayments(owedPayments, from: start, to: end) }
     private var committedTotal: Int { billTotal + owedTotal }
 
     var body: some View {
-        let recordedPayments = recordedRecurringPayments
         HippoCanvas {
             HippoPageHeader(title: "Budget", summary: Text("Recurring bills & pay periods · recurring bills assumed paid")) {
                 Button("Budget settings", systemImage: "gearshape") { showingBudgetSettings = true }
@@ -1316,10 +1313,10 @@ struct RecurringBillsView: View {
                 }
                 Text("\(start.formatted(date: .abbreviated, time: .omitted)) – \(calendar.date(byAdding: .day, value: -1, to: end)!.formatted(date: .abbreviated, time: .omitted))").font(.headline)
                 Text("Recurring: \(MoneyEntry.money(occurrences.filter { !isDeferred(billKey($0.bill, $0.date)) }.reduce(0) { $0 + $1.bill.cents }))")
-                Text("Unpaid one-off bills: \(MoneyEntry.money(periodOneOff.filter { !isDeferred(paymentKey($0)) }.reduce(0) { $0 + $1.cents }))")
-                Text("Unpaid recurring bills carried forward: \(MoneyEntry.money(carriedRecurring.filter { !isDeferred(paymentKey($0)) }.reduce(0) { $0 + $1.cents }))")
+                Text("One-off bills: \(MoneyEntry.money(periodOneOff.filter { !isDeferred(paymentKey($0)) }.reduce(0) { $0 + $1.cents }))")
+                Text("Delayed recurring bills: \(MoneyEntry.money(carriedRecurring.filter { !isDeferred(paymentKey($0)) }.reduce(0) { $0 + $1.cents }))")
                 Text("Total to budget: \(MoneyEntry.money(committedTotal + (budget?.overdraftCents ?? 0)))").font(.title2.bold())
-                Text("Includes the start date through the day before the next period. Unpaid bills from earlier periods remain included until marked paid. Choose Pay later to release a bill’s money in this period and keep the bill due in the next period.").font(.callout).foregroundStyle(.secondary)
+                Text("Includes the start date through the day before the next period. Choose Pay later to move a bill to the next period. Marking a bill paid keeps its amount in the selected period.").font(.callout).foregroundStyle(.secondary)
                 ForEach(Array(occurrences.enumerated()), id: \.offset) { _, item in
                     HStack {
                         Text(item.bill.title)
@@ -1327,38 +1324,25 @@ struct RecurringBillsView: View {
                         Text(item.date.formatted(date: .abbreviated, time: .omitted))
                         Text(MoneyEntry.money(item.bill.cents)).monospacedDigit()
                         let key = billKey(item.bill, item.date)
-                        let paid = recordedPayments.contains(key)
-                        if paid {
-                            Label("Paid", systemImage: "checkmark.circle").foregroundStyle(.secondary)
-                        } else {
-                            Button(isDeferred(key) ? "Budget this bill" : "Pay later") {
-                                toggleDeferred(key, recurring: item.bill, date: item.date)
-                            }
-                        }
-                        Button(paid ? "Undo paid" : "Mark paid") {
-                            do {
-                                try cloud.setRecurringBillUnpaid(item.bill, on: item.date, unpaid: paid && isDeferred(key), explicitlyPaid: !paid)
-                                reload()
-                            } catch { issue = error.localizedDescription }
+                        Button(isDeferred(key) ? "Budget this bill" : "Pay later") {
+                            toggleDeferred(key, recurring: item.bill, date: item.date)
                         }
                     }
                 }
                 ForEach(periodOneOff) { item in
                     HStack { Text("\(item.title) (one-off)"); Spacer(); Text(item.date.formatted(date: .abbreviated, time: .omitted)); Text(MoneyEntry.money(item.cents)).monospacedDigit()
-                        Button(isDeferred(paymentKey(item)) ? "Budget this bill" : "Pay later") { toggleDeferred(paymentKey(item)) }
-                        Button("Mark paid") { markPaymentPaid(item) }
+                        paymentActions(item)
                     }
                 }
                 ForEach(carriedRecurring) { payment in
                     HStack {
                         VStack(alignment: .leading) {
-                            Text(payment.title + " (unpaid recurring)")
+                            Text(payment.title + " (delayed recurring)")
                             Text("Originally due " + payment.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Text(MoneyEntry.money(payment.cents)).monospacedDigit()
-                        Button(isDeferred(paymentKey(payment)) ? "Budget this bill" : "Pay later") { toggleDeferred(paymentKey(payment)) }
-                        Button("Mark paid") { markPaymentPaid(payment) }
+                        paymentActions(payment)
                     }
                 }
                 if occurrences.isEmpty && periodOneOff.isEmpty && carriedRecurring.isEmpty { Text("No bills in this pay period.").foregroundStyle(.secondary) }
@@ -1499,10 +1483,26 @@ struct RecurringBillsView: View {
         }
     }
 
-    private func markPaymentPaid(_ payment: PaymentDue) {
-        var paid = payment
-        paid.paidAt = Date()
-        do { try cloud.savePaymentDue(paid); reload() } catch { issue = error.localizedDescription }
+    @ViewBuilder
+    private func paymentActions(_ payment: PaymentDue) -> some View {
+        if payment.paidAt != nil {
+            Label("Paid", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+            Button("Undo paid") { setPaymentPaid(payment, paid: false) }
+        } else {
+            let deferred = isDeferred(paymentKey(payment))
+            Button(deferred ? "Budget this bill" : "Pay later") { toggleDeferred(paymentKey(payment)) }
+            if !deferred {
+                Button("Mark paid") { setPaymentPaid(payment, paid: true) }
+            }
+        }
+    }
+
+    private func setPaymentPaid(_ payment: PaymentDue, paid: Bool) {
+        var updated = payment
+        updated.paidAt = paid ? Date() : nil
+        updated.paidBudgetStartDay = paid ? MoneyEntry.dayString(start) : nil
+        updated.explicitlyPaid = nil
+        do { try cloud.savePaymentDue(updated); reload() } catch { issue = error.localizedDescription }
     }
 
     private var personDebtSection: some View {
@@ -1621,13 +1621,23 @@ struct RecurringBillsView: View {
     }
     private func reload() {
         do {
-            bills = try cloud.recurringBills(); oneOff = try cloud.paymentsDue()
+            bills = try cloud.recurringBills()
             ledgerEntries = try cloud.moneyEntries()
             owedPayments = try cloud.budgetedMoneyPayments()
             configuration = try cloud.householdConfiguration()
             periodDays = try cloud.payPeriodDays()
             scheduleChanges = try cloud.payScheduleChanges()
             if let day = try cloud.paydayAnchor() { anchor = MoneyEntry(person: "", title: "", day: day, cents: 0).date }
+            let saved = try cloud.savedPayPeriodBudgets()
+            var deferredPeriods: [String: Set<String>] = [:]
+            for budget in saved {
+                for key in budget.deferredBillKeys ?? [] {
+                    deferredPeriods[key, default: []].insert(budget.startDay)
+                }
+            }
+            oneOff = try cloud.paymentsDue().map { payment in
+                payment.restoringPaidAllocation(schedule: schedule, deferredPeriods: deferredPeriods[paymentKey(payment)] ?? [])
+            }
             updateOccurrences()
             loadBudget()
         } catch { issue = error.localizedDescription }

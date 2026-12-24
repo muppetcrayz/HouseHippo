@@ -762,6 +762,12 @@ import CryptoKit
         changes.append(change)
         try put(JSONEncoder().encode(changes.sorted { $0.startDay < $1.startDay }), key: "payment.scheduleChanges")
     }
+    func deletePayScheduleChange(startDay: String) throws {
+        let changes = try payScheduleChanges()
+        let remaining = changes.filter { $0.startDay != startDay }
+        guard remaining.count != changes.count else { return }
+        try put(JSONEncoder().encode(remaining), key: "payment.scheduleChanges")
+    }
     func savedPayPeriodBudgets() throws -> [PayPeriodBudget] {
         let budgets = try waitingValues(PayPeriodBudget.self, prefix: "payment.budget.")
         guard budgets.contains(where: \.usesAllocationDefaults) else { return budgets }

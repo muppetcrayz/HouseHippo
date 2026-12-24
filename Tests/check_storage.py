@@ -267,6 +267,20 @@ checks = r'''
         precondition(remainingPayments.isEmpty)
         do { try db.savePaymentDue(tuition); preconditionFailure("Resurrected payment") } catch {}
         let earlyPaymentStore = CloudStore(directory: base.appendingPathComponent("early-payments"), cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
+        let wednesday = PayScheduleChange(startDay: "2026-12-23", days: 7)
+        let fridayChange = PayScheduleChange(startDay: "2026-12-25", days: 7)
+        try earlyPaymentStore.savePayScheduleChange(wednesday)
+        try earlyPaymentStore.savePayScheduleChange(fridayChange)
+        let fridayBudget = PayPeriodBudget(startDay: fridayChange.startDay, notes: "Saved budget")
+        try earlyPaymentStore.savePayPeriodBudget(fridayBudget)
+        try earlyPaymentStore.deletePayScheduleChange(startDay: fridayChange.startDay)
+        let scheduleChanges = try earlyPaymentStore.payScheduleChanges()
+        precondition(scheduleChanges == [wednesday])
+        let wednesdayDate = MoneyEntry(person: "", title: "", day: wednesday.startDay, cents: 0).date
+        let schedule = PaySchedule(anchor: wednesdayDate, days: 14, changes: scheduleChanges)
+        precondition(MoneyEntry.dayString(schedule.end(after: wednesdayDate)) == "2026-12-30")
+        let preservedFridayBudget = try earlyPaymentStore.payPeriodBudget(startDay: fridayChange.startDay)
+        precondition(preservedFridayBudget == fridayBudget)
         let futureBill = RecurringBill(title: "Future bill", cents: 2500, day: "2099-01-05")
         let futureDate = MoneyEntry(person: "", title: "", day: futureBill.day, cents: 0).date
         try earlyPaymentStore.setRecurringBillUnpaid(futureBill, on: futureDate, unpaid: true)

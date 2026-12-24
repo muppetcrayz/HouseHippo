@@ -1241,6 +1241,7 @@ struct RecurringBillsView: View {
     @State private var offset = 0
     @State private var periodDays = 14
     @State private var scheduleChanges: [PayScheduleChange] = []
+    @State private var scheduleChangeToDelete: PayScheduleChange?
     @State private var newPeriodDays = 7
     @State private var scheduleStart = Date()
     @State private var showingBudgetSettings = false
@@ -1406,7 +1407,14 @@ struct RecurringBillsView: View {
                 if !scheduleChanges.isEmpty {
                     Section("Saved Schedule Changes") {
                         ForEach(scheduleChanges, id: \.startDay) { change in
-                            Text("Every \(change.days) days starting \(change.startDay)")
+                            HStack {
+                                Text("Every \(change.days) days starting \(change.startDay)")
+                                Spacer()
+                                Button("Delete", systemImage: "trash", role: .destructive) {
+                                    scheduleChangeToDelete = change
+                                }
+                                .accessibilityLabel("Delete schedule change starting \(change.startDay)")
+                            }
                         }
                     }
                 }
@@ -1427,6 +1435,21 @@ struct RecurringBillsView: View {
             }
             .hippoForm()
             .navigationTitle("Budget Settings")
+            .confirmationDialog(
+                "Delete this schedule change?",
+                isPresented: Binding(get: { scheduleChangeToDelete != nil }, set: { if !$0 { scheduleChangeToDelete = nil } }),
+                titleVisibility: .visible,
+                presenting: scheduleChangeToDelete
+            ) { change in
+                Button("Delete change", role: .destructive) {
+                    do {
+                        try cloud.deletePayScheduleChange(startDay: change.startDay)
+                        reload()
+                    } catch { budgetSettingsIssue = error.localizedDescription }
+                }
+            } message: { change in
+                Text("The schedule before \(change.startDay) will continue until the next saved change. Saved budget entries will stay associated with their original start dates.")
+            }
             .task {
                 budgetDefaultsLoaded = false
                 do {

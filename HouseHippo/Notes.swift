@@ -73,6 +73,7 @@ struct NotesHome: View {
     @State private var preview = false
     @State private var resetting = false
     @State private var randomList: HouseNote?
+    @State private var deleting: HouseNote?
     var body: some View {
         HippoCanvas {
             HippoPageHeader(title: "Notes", summary: Text("Your household notebook"))
@@ -89,6 +90,9 @@ struct NotesHome: View {
                                     .font(.callout).foregroundStyle(.secondary)
                             }.frame(maxWidth: .infinity, alignment: .leading).padding(16).hippoCard()
                         }.buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Delete", systemImage: "trash", role: .destructive) { deleting = note }
+                        }
                         if note.randomItems != nil {
                             Button("Random pick", systemImage: "dice") { randomList = note }
                                 .buttonStyle(.bordered)
@@ -125,6 +129,15 @@ struct NotesHome: View {
         }
         .task { reload() }
         .onChange(of: cloud.revision) { _, _ in reload() }
+        .confirmationDialog("Delete this note from HouseHippo?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                guard let note = deleting else { return }
+                do { try cloud.deleteNote(id: note.id); reload() } catch { issue = error.localizedDescription }
+                deleting = nil
+            }
+        } message: {
+            Text(deleting?.displayTitle ?? "")
+        }
         .confirmationDialog("Clear the HouseHippo notebook?", isPresented: $resetting, titleVisibility: .visible) {
             Button("Clear notebook & allow fresh import", role: .destructive) {
                 do { try cloud.resetNotebook(); imports = []; selected = [] } catch { issue = error.localizedDescription }

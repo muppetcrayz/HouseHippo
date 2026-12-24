@@ -156,21 +156,22 @@ checks = r'''
         precondition(MoneyEntry.budgetedPayments([dad, boss], from: nextStart, to: date("2027-01-01")) == 2000)
         let funds = PayPeriodBudget.priorAmounts(before: nextStart, schedule: schedule, saved: [first], bills: [], payments: [], owedPayments: [dad, boss])
         precondition(funds.overdraft == 32500)
+        let importDefaults = HouseholdConfiguration.legacy
         var expired = RecurringBill(title: "Old", cents: 100, day: "2020-01-01")
         expired.until = "2026-10-31"
-        precondition(!expired.isActiveInBudgetYear)
+        precondition(expired.occurrences(from: importDefaults.budgetStart, to: importDefaults.budgetEnd).isEmpty)
         expired.until = "2026-11-01"
-        precondition(expired.isActiveInBudgetYear) // Lower boundary included.
+        precondition(!expired.occurrences(from: importDefaults.budgetStart, to: importDefaults.budgetEnd).isEmpty) // Lower boundary included.
         expired.until = nil; expired.count = 2
-        precondition(!expired.isActiveInBudgetYear)
+        precondition(expired.occurrences(from: importDefaults.budgetStart, to: importDefaults.budgetEnd).isEmpty)
         expired.count = nil; expired.day = "2027-11-01"
-        precondition(!expired.isActiveInBudgetYear) // Upper boundary excluded.
+        precondition(expired.occurrences(from: importDefaults.budgetStart, to: importDefaults.budgetEnd).isEmpty) // Upper boundary excluded.
         expired.day = "2027-10-31"
-        precondition(expired.isActiveInBudgetYear)
+        precondition(!expired.occurrences(from: importDefaults.budgetStart, to: importDefaults.budgetEnd).isEmpty)
         expired.day = "2020-06-01"; expired.yearly = true
-        precondition(expired.isActiveInBudgetYear) // Old DTSTART alone does not mean expired.
+        precondition(!expired.occurrences(from: importDefaults.budgetStart, to: importDefaults.budgetEnd).isEmpty) // Old DTSTART alone does not mean expired.
         expired.excluded = ["2027-06-01"]
-        precondition(!expired.isActiveInBudgetYear)
+        precondition(expired.occurrences(from: importDefaults.budgetStart, to: importDefaults.budgetEnd).isEmpty)
         let source = """
         BEGIN:VCALENDAR
         BEGIN:VEVENT
@@ -198,6 +199,11 @@ checks = r'''
         let inactiveSource = source.replacingOccurrences(of: "END:VCALENDAR", with: "BEGIN:VEVENT\nUID:expired\nDTSTART:20200101\nSUMMARY:Expired\nRRULE:FREQ=MONTHLY;UNTIL=20261031\nEND:VEVENT\nBEGIN:VEVENT\nUID:future\nDTSTART:20271101\nSUMMARY:Future\nRRULE:FREQ=YEARLY\nEND:VEVENT\nEND:VCALENDAR")
         let inactivePreview = try BillCalendarImport.parse(inactiveSource)
         precondition(inactivePreview.bills.count == 2 && inactivePreview.inactiveCount == 2)
+        var customWindow = importDefaults
+        customWindow.budgetStartDay = "2027-11-01"
+        customWindow.budgetEndDay = "2027-11-02"
+        let customPreview = try BillCalendarImport.parse(inactiveSource, configuration: customWindow)
+        precondition(Set(customPreview.bills.map(\.title)) == ["Rent $1,200.50", "Future"])
         let preview = try BillCalendarImport.parse(source)
         precondition(preview.bills.count == 2 && preview.warnings.count == 1)
         precondition(preview.bills[0].cents == 120050)

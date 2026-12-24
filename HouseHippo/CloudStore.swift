@@ -634,21 +634,19 @@ import CryptoKit
         try put(encoder.encode(payment), key: key)
     }
 
-    /// Track one missed occurrence independently of the recurring schedule.
-    func setRecurringBillUnpaid(_ bill: RecurringBill, on date: Date, unpaid: Bool) throws {
+    /// Track one occurrence independently of the recurring schedule.
+    func setRecurringBillUnpaid(_ bill: RecurringBill, on date: Date, unpaid: Bool, explicitlyPaid: Bool = false) throws {
         let day = MoneyEntry.dayString(date)
-        var payment = try paymentsDue().first { $0.recurringBillID == bill.id && $0.day == day }
-        if payment == nil {
-            guard unpaid else { return }
-            payment = PaymentDue(recurringBillID: bill.id, title: bill.title, cents: bill.cents, day: day, notes: bill.notes)
-        }
-        payment!.paidAt = unpaid ? nil : Date()
-        try savePaymentDue(payment!)
+        let existing = try paymentsDue().first { $0.recurringBillID == bill.id && $0.day == day }
+        guard existing != nil || unpaid || explicitlyPaid else { return }
+        var payment = existing ?? PaymentDue(recurringBillID: bill.id, title: bill.title, cents: bill.cents, day: day, notes: bill.notes)
+        payment.paidAt = unpaid ? nil : Date()
+        payment.explicitlyPaid = explicitlyPaid ? true : nil
+        try savePaymentDue(payment)
     }
 
     func recurringBills(includeDeleted: Bool = false) throws -> [RecurringBill] {
-        let settings = try householdConfiguration()
-        return try waitingValues(RecurringBill.self, prefix: "payment.recurring.").filter { includeDeleted || ($0.deletedAt == nil && $0.isActive(in: settings)) }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        try waitingValues(RecurringBill.self, prefix: "payment.recurring.").filter { includeDeleted || $0.deletedAt == nil }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
     func saveRecurringBill(_ bill: RecurringBill) throws {
         let key = "payment.recurring." + bill.id.uuidString

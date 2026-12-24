@@ -219,8 +219,7 @@ enum HouseholdSearch {
                 : (bill.interval == 1 ? "Monthly" : "Every \(bill.interval) months")
             items.append(Item(id: "recurring." + bill.id.uuidString, kind: .recurringBill, title: bill.title,
                               subtitle: MoneyEntry.money(bill.cents) + " · " + cadence,
-                              details: [bill.notes], target: .budget,
-                              status: bill.isActiveInBudgetYear ? nil : "Inactive"))
+                              details: [bill.notes], target: .budget))
         }
 
         let collections = Dictionary(uniqueKeysWithValues: source.inventoryCollections.filter { $0.deletedAt == nil }.map { ($0.id, $0) })

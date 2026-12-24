@@ -618,6 +618,7 @@ struct PaymentDue: Identifiable, Codable, Equatable {
     var day: String
     var notes = ""
     var paidAt: Date?
+    var explicitlyPaid: Bool?
     var deletedAt: Date?
     var date: Date { MoneyEntry(person: "", title: "", day: day, cents: 0).date }
     func isBudgeted(before end: Date) -> Bool {
@@ -680,15 +681,6 @@ struct RecurringBill: Identifiable, Codable, Equatable, Sendable {
             if candidate >= start && candidate < end && (excluded.isEmpty || !excluded.contains(MoneyEntry.dayString(candidate))) { dates.append(candidate) }
         }
         return dates
-    }
-    // The requested budget year is fixed, so old imports stay archived as time passes.
-    static var budgetYearStart: Date { MoneyEntry(person: "", title: "", day: "2026-11-01", cents: 0).date }
-    static var budgetYearEnd: Date { MoneyEntry(person: "", title: "", day: "2027-11-01", cents: 0).date }
-    var isActiveInBudgetYear: Bool {
-        !occurrences(from: Self.budgetYearStart, to: Self.budgetYearEnd).isEmpty
-    }
-    func isActive(in settings: HouseholdConfiguration) -> Bool {
-        !occurrences(from: settings.budgetStart, to: settings.budgetEnd).isEmpty
     }
     static func periodStart(containing date: Date, anchor: Date, intervalDays: Int = 14, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date {
         let first = calendar.startOfDay(for: anchor)
@@ -778,7 +770,11 @@ enum BillCalendarImport {
                 let ns = (title + "\n" + bill.notes) as NSString
                 let matches = regex.matches(in: ns as String, range: NSRange(location: 0, length: ns.length))
                 if matches.count == 1 { bill.cents = MoneyEntry.amount(ns.substring(with: matches[0].range(at: 1)).replacingOccurrences(of: ",", with: "")) ?? 0 }
-                if bill.isActive(in: configuration) { bills.append(bill) } else { inactiveCount += 1 }
+                if bill.occurrences(from: configuration.budgetStart, to: configuration.budgetEnd).isEmpty {
+                    inactiveCount += 1
+                } else {
+                    bills.append(bill)
+                }
             } catch { warnings.append("\(title): \(error.localizedDescription)") }
         }
         return Preview(bills: bills, warnings: warnings, inactiveCount: inactiveCount)

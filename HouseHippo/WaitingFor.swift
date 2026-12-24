@@ -1172,7 +1172,7 @@ struct FinancesView: View {
         do { try cloud.savePaymentDue(changed); reload() } catch { issue = error.localizedDescription }
     }
     private func reload() {
-        do { payments = try cloud.paymentsDue() } catch { issue = error.localizedDescription }
+        do { payments = try cloud.paymentsDue().filter { $0.explicitlyPaid != true } } catch { issue = error.localizedDescription }
     }
 }
 
@@ -1289,12 +1289,19 @@ struct RecurringBillsView: View {
     }
     private var periodOneOff: [PaymentDue] { oneOff.filter { $0.recurringBillID == nil && $0.isBudgeted(before: end) } }
     private var carriedRecurring: [PaymentDue] { oneOff.filter { $0.isCarriedRecurringBill(inPeriodStarting: start) } }
+    private var recordedRecurringPayments: Set<String> {
+        Set(oneOff.compactMap { payment in
+            guard let billID = payment.recurringBillID, payment.explicitlyPaid == true, payment.paidAt != nil else { return nil }
+            return billID.uuidString + ":" + payment.day
+        })
+    }
     private var billTotal: Int { totalBills(from: start, to: end, budget: budget ?? PayPeriodBudget(startDay: MoneyEntry.dayString(start))) }
 
     private var owedTotal: Int { MoneyEntry.budgetedPayments(owedPayments, from: start, to: end) }
     private var committedTotal: Int { billTotal + owedTotal }
 
     var body: some View {
+        let recordedPayments = recordedRecurringPayments
         HippoCanvas {
             HippoPageHeader(title: "Budget", summary: Text("Recurring bills & pay periods · recurring bills assumed paid")) {
                 Button("Budget settings", systemImage: "gearshape") { showingBudgetSettings = true }
@@ -1320,15 +1327,26 @@ struct RecurringBillsView: View {
                         Text(item.date.formatted(date: .abbreviated, time: .omitted))
                         Text(MoneyEntry.money(item.bill.cents)).monospacedDigit()
                         let key = billKey(item.bill, item.date)
-                        Button(isDeferred(key) ? "Budget this bill" : "Pay later") {
-                            toggleDeferred(key, recurring: item.bill, date: item.date)
+                        let paid = recordedPayments.contains(key)
+                        if paid {
+                            Label("Paid", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+                        } else {
+                            Button(isDeferred(key) ? "Budget this bill" : "Pay later") {
+                                toggleDeferred(key, recurring: item.bill, date: item.date)
+                            }
                         }
-
+                        Button(paid ? "Undo paid" : "Mark paid") {
+                            do {
+                                try cloud.setRecurringBillUnpaid(item.bill, on: item.date, unpaid: paid && isDeferred(key), explicitlyPaid: !paid)
+                                reload()
+                            } catch { issue = error.localizedDescription }
+                        }
                     }
                 }
                 ForEach(periodOneOff) { item in
                     HStack { Text("\(item.title) (one-off)"); Spacer(); Text(item.date.formatted(date: .abbreviated, time: .omitted)); Text(MoneyEntry.money(item.cents)).monospacedDigit()
                         Button(isDeferred(paymentKey(item)) ? "Budget this bill" : "Pay later") { toggleDeferred(paymentKey(item)) }
+                        Button("Mark paid") { markPaymentPaid(item) }
                     }
                 }
                 ForEach(carriedRecurring) { payment in
@@ -1340,18 +1358,14 @@ struct RecurringBillsView: View {
                         Spacer()
                         Text(MoneyEntry.money(payment.cents)).monospacedDigit()
                         Button(isDeferred(paymentKey(payment)) ? "Budget this bill" : "Pay later") { toggleDeferred(paymentKey(payment)) }
-                        Button("Mark paid") {
-                            var paid = payment; paid.paidAt = Date()
-                            do { try cloud.savePaymentDue(paid); reload() } catch { issue = error.localizedDescription }
-                        }
+                        Button("Mark paid") { markPaymentPaid(payment) }
                     }
                 }
                 if occurrences.isEmpty && periodOneOff.isEmpty && carriedRecurring.isEmpty { Text("No bills in this pay period.").foregroundStyle(.secondary) }
             }.padding().hippoCard()
             budgetSummary
             personDebtSection
-            Text("Active Recurring Bills").font(.title2.bold())
-            Text("Budget window: " + configuration.budgetStart.formatted(date: .abbreviated, time: .omitted) + " – " + calendar.date(byAdding: .day, value: -1, to: configuration.budgetEnd)!.formatted(date: .abbreviated, time: .omitted) + ". Change this in Budget settings.").font(.callout).foregroundStyle(.secondary)
+            Text("Recurring Bills").font(.title2.bold())
             if bills.isEmpty { Text("Add bills or import your Google Calendar .ics export.").foregroundStyle(.secondary) }
             ForEach(bills) { bill in
                 Button { editing = bill } label: {
@@ -1375,7 +1389,7 @@ struct RecurringBillsView: View {
         .sheet(item: $editingBudget) { PayPeriodBudgetEditor(budget: $0, billsCents: billTotal, owedCents: owedTotal, priorCarryoverCents: priorCarryoverCents, automaticOverdraft: automaticOverdraft, configuration: configuration).hippoFinanceSheet(width: 680, height: 720) }
         .sheet(item: $editingInstallment) { PersonDebtPaymentEditor(draft: $0).hippoFinanceSheet(width: 520, height: 420) }
         .sheet(item: $editing) { RecurringBillEditor(bill: $0).hippoFinanceSheet(width: 580, height: 650) }
-        .sheet(isPresented: $importing) { RecurringBillImporter().hippoFinanceSheet(width: 680, height: 720) }
+        .sheet(isPresented: $importing) { RecurringBillImporter(configuration: configuration).hippoFinanceSheet(width: 680, height: 720) }
         .alert("Recurring bills", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) { Button("OK") { issue = nil } } message: { Text(issue ?? "") }
     }
     private var budgetSettings: some View {
@@ -1423,15 +1437,6 @@ struct RecurringBillsView: View {
                     HippoField("Default investment per pay period ($)", text: $defaultInvestment)
                     HippoField("Default savings per pay period ($)", text: $defaultSavings)
                     HippoField("Default additional debt payment per pay period ($)", text: $defaultAdditionalDebt)
-                    DatePicker("Budget window starts", selection: Binding(
-                        get: { budgetDefaults.budgetStart },
-                        set: { budgetDefaults.budgetStartDay = MoneyEntry.dayString($0) }
-                    ), displayedComponents: .date)
-                    DatePicker("Budget window ends", selection: Binding(
-                        get: { calendar.date(byAdding: .day, value: -1, to: budgetDefaults.budgetEnd)! },
-                        set: { budgetDefaults.budgetEndDay = MoneyEntry.dayString(calendar.date(byAdding: .day, value: 1, to: $0)!) }
-                    ), displayedComponents: .date)
-                    Text("The budget window controls which recurring series appear and are imported.").font(.callout).foregroundStyle(.secondary)
                     Button("Save budget defaults", action: saveBudgetDefaults)
                         .disabled(preparedBudgetDefaults == nil)
                 }.disabled(!budgetDefaultsLoaded)
@@ -1480,8 +1485,6 @@ struct RecurringBillsView: View {
             latest.defaultInvestmentCents = prepared.defaultInvestmentCents
             latest.defaultSavingsCents = prepared.defaultSavingsCents
             latest.defaultAdditionalDebtCents = prepared.defaultAdditionalDebtCents
-            latest.budgetStartDay = prepared.budgetStartDay
-            latest.budgetEndDay = prepared.budgetEndDay
             try cloud.saveHouseholdConfiguration(latest)
             reload()
             showingBudgetSettings = false
@@ -1494,6 +1497,12 @@ struct RecurringBillsView: View {
         return Set(balances.filter { $0.value < 0 }.keys).union(pending).sorted {
             $0.localizedStandardCompare($1) == .orderedAscending
         }
+    }
+
+    private func markPaymentPaid(_ payment: PaymentDue) {
+        var paid = payment
+        paid.paidAt = Date()
+        do { try cloud.savePaymentDue(paid); reload() } catch { issue = error.localizedDescription }
     }
 
     private var personDebtSection: some View {
@@ -1737,6 +1746,10 @@ private struct RecurringBillEditor: View {
 
 private struct RecurringBillImporter: View {
     @Environment(\.dismiss) private var dismiss
+    @State var configuration: HouseholdConfiguration
+    private let calendar = Calendar(identifier: .gregorian)
+    private var validWindow: Bool { configuration.budgetStart < configuration.budgetEnd }
+
     @State private var choosing = false
     @State private var parsing = false
     @State private var saving = false
@@ -1753,10 +1766,23 @@ private struct RecurringBillImporter: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Import Date Range") {
+                    DatePicker("Starts", selection: Binding(
+                        get: { configuration.budgetStart },
+                        set: { configuration.budgetStartDay = MoneyEntry.dayString($0) }
+                    ), displayedComponents: .date)
+                    DatePicker("Ends", selection: Binding(
+                        get: { calendar.date(byAdding: .day, value: -1, to: configuration.budgetEnd)! },
+                        set: { configuration.budgetEndDay = MoneyEntry.dayString(calendar.date(byAdding: .day, value: 1, to: $0)!) }
+                    ), displayedComponents: .date)
+                    if !validWindow {
+                        Text("The end date must be on or after the start date.").foregroundStyle(.secondary)
+                    }
+                }.disabled(busy)
                 Section("Export from Google Calendar on a Computer") {
                     Text("Open Calendar settings → Import & export → Export. Unzip the download and choose the .ics file for your bills calendar.")
-                    Text("Only series with a bill due in your configured budget window are included. Expired series and series starting after this window are skipped. Monthly and yearly series are supported. Other patterns and series with changed individual occurrences are listed for manual review. Reimporting skips existing calendar identities, including deleted bills.")
-                    Button("Choose .ics file") { choosing = true }.disabled(busy)
+                    Text("Only series with a bill due in the selected date range are included. Monthly and yearly series are supported. Other patterns and series with changed individual occurrences are listed for manual review. Reimporting skips existing calendar identities, including deleted bills.")
+                    Button("Choose .ics file") { choosing = true }.disabled(busy || !validWindow)
                     if busy { ProgressView(saving ? "Saving bills…" : "Reading calendar…").frame(maxWidth: .infinity, alignment: .leading) }
                 }
                 if !bills.isEmpty {
@@ -1797,6 +1823,8 @@ private struct RecurringBillImporter: View {
             .disabled(saving)
             .navigationTitle("Import Recurring Bills")
             .interactiveDismissDisabled(busy)
+            .onChange(of: configuration.budgetStartDay) { _, _ in clearPreview() }
+            .onChange(of: configuration.budgetEndDay) { _, _ in clearPreview() }
             .onDisappear { operation?.cancel() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(parsing ? "Cancel import" : "Cancel") { operation?.cancel(); dismiss() }.disabled(saving) }
@@ -1811,19 +1839,23 @@ private struct RecurringBillImporter: View {
             .alert("Calendar import", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) { Button("OK") { issue = nil } } message: { Text(issue ?? "") }
         }
     }
+    private func clearPreview() {
+        bills = []; selected = []; amounts = [:]; warnings = []; page = 0; warningPage = 0
+    }
+
     private func load(_ url: URL) {
         operation?.cancel()
         parsing = true
-        bills = []; selected = []; amounts = [:]; warnings = []; page = 0; warningPage = 0
+        clearPreview()
         operation = Task { @MainActor in
             defer { parsing = false }
             do {
-                let preview = try await BillCalendarImport.load(url, configuration: try CloudStore.shared.householdConfiguration())
+                let preview = try await BillCalendarImport.load(url, configuration: configuration)
                 try Task.checkCancellation()
                 let known = Set(try CloudStore.shared.recurringBills(includeDeleted: true).compactMap(\.sourceUID))
                 bills = preview.bills.filter { !known.contains($0.sourceUID ?? "") }
                 warnings = preview.warnings
-                if preview.inactiveCount > 0 { warnings.append("\(preview.inactiveCount) inactive series skipped (no bills due in this budget year).") }
+                if preview.inactiveCount > 0 { warnings.append("\(preview.inactiveCount) series skipped because no bills are due in the selected date range.") }
                 let skipped = preview.bills.count - bills.count
                 if skipped > 0 { warnings.append("\(skipped) previously imported series skipped.") }
                 if preview.bills.isEmpty && warnings.isEmpty { warnings = ["No recurring monthly or yearly bills found."] }

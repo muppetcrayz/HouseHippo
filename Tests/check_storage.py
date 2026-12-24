@@ -266,15 +266,16 @@ checks = r'''
         let remainingPayments = try db.paymentsDue()
         precondition(remainingPayments.isEmpty)
         do { try db.savePaymentDue(tuition); preconditionFailure("Resurrected payment") } catch {}
+        let earlyPaymentStore = CloudStore(directory: base.appendingPathComponent("early-payments"), cloudEnabled: false, defaults: defaults, legacyDefaults: nil)
         let futureBill = RecurringBill(title: "Future bill", cents: 2500, day: "2099-01-05")
         let futureDate = MoneyEntry(person: "", title: "", day: futureBill.day, cents: 0).date
-        try db.setRecurringBillUnpaid(futureBill, on: futureDate, unpaid: false, explicitlyPaid: true)
-        let paidEarly = try paymentReload.paymentsDue()
+        try earlyPaymentStore.setRecurringBillUnpaid(futureBill, on: futureDate, unpaid: false, explicitlyPaid: true)
+        let paidEarly = try earlyPaymentStore.paymentsDue()
         precondition(paidEarly.count == 1 && paidEarly[0].recurringBillID == futureBill.id)
         precondition(paidEarly[0].day == futureBill.day && paidEarly[0].explicitlyPaid == true)
         precondition(paidEarly[0].paidAt.map { $0 < futureDate } == true)
-        try db.setRecurringBillUnpaid(futureBill, on: futureDate, unpaid: true)
-        let undone = try paymentReload.paymentsDue()
+        try earlyPaymentStore.setRecurringBillUnpaid(futureBill, on: futureDate, unpaid: true)
+        let undone = try earlyPaymentStore.paymentsDue()
         precondition(undone.count == 1 && undone[0].id == paidEarly[0].id)
         precondition(undone[0].paidAt == nil && undone[0].explicitlyPaid == nil)
         do { try db.saveMoneyEntry(charge); preconditionFailure("Resurrected money entry") } catch {}
